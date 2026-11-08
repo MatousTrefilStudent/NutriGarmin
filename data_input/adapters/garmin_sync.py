@@ -1,11 +1,20 @@
+import os
 from datetime import date, datetime
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException
-from garminconnect import Garmin
+from dotenv import load_dotenv
+from garminconnect import (
+    Garmin,
+    GarminConnectAuthenticationError,
+    GarminConnectTooManyRequestsError,
+)
 from pydantic import BaseModel, Field
 
 from data_input import unified_activity_service
+
+load_dotenv()
+
+TOKEN_DIR = os.path.expanduser("~/.garminconnect")
 
 # ==========================================
 # ROUTER CONFIGURATION
@@ -61,12 +70,41 @@ def sync_activities(payload: GarminSyncRequest):
             "count": len(saved_activities),
             "data": saved_activities,
         }
+    except GarminConnectTooManyRequestsError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail="Garmin Connect rate limited this request. Wait before trying again.",
+        ) from exc
+    except GarminConnectAuthenticationError as exc:
+        raise HTTPException(
+            status_code=401,
+            detail="Garmin Connect authentication failed. Check your email and password.",
+        ) from exc
     except Exception as exc:
         print(f"Error during Garmin sync: {exc}")
         raise HTTPException(
             status_code=400,
             detail=f"Chyba při synchronizaci s Garmin Connect: {str(exc)}"
         )
+
+
+def get_garmin_client(
+    email: str | None = None,
+    password: str | None = None,
+) -> Garmin:
+    """Return an authenticated client, preferring credentials from the environment."""
+    email = email if email is not None else os.getenv("GARMIN_EMAIL")
+    password = password if password is not None else os.getenv("GARMIN_PASSWORD")
+    if not email or not password:
+        raise ValueError(
+            "Garmin credentials are required; provide them or set GARMIN_EMAIL "
+            "and GARMIN_PASSWORD in the environment or .env file."
+        )
+
+    client = Garmin(email, password)
+    # Garmin loads saved OAuth tokens first and stores new tokens here after login.
+    client.login(tokenstore=TOKEN_DIR)
+    return client
 
 
 def sync_garmin_data(
@@ -86,8 +124,7 @@ def sync_garmin_data(
         date_end (str): End date string YYYY-MM-DD.
     """
     print("Connecting to Garmin Connect...")
-    client = Garmin(GARMIN_EMAIL, GARMIN_PASSWORD)
-    client.login()
+    client = get_garmin_client(GARMIN_EMAIL, GARMIN_PASSWORD)
     print("Login successful!")
 
     activities = client.get_activities_by_date(date_start, date_end)

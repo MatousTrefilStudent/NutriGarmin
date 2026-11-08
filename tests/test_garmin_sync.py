@@ -5,9 +5,9 @@ from pydantic import ValidationError
 from data_input.adapters import garmin_sync
 
 
-@pytest.mark.skip(reason="Manual interactive test: requires stdin via pytest -s")
+"""@pytest.mark.skip(reason="Manual interactive test: requires stdin via pytest -s")
 def test_garmin_connect_login_succeeds(monkeypatch, capsys):
-    """Needs to be run manually using: .\venv\Scripts\python.exe -m pytest -s tests\test_garmin_sync.py::test_garmin_connect_login_succeeds"""
+    Needs to be run manually using: .\venv\Scripts\python.exe -m pytest -s tests\test_garmin_sync.py::test_garmin_connect_login_succeeds
     print("inputing")
     email = input("Garmin Connect email: ")
     password = input("Garmin Connect password: ")
@@ -40,7 +40,7 @@ def test_garmin_connect_login_succeeds(monkeypatch, capsys):
     assert "Login successful!" in output
     assert str(activities[0]) in output
     assert "activity_type='running'" in output
-
+"""
 """.\venv\Scripts\python.exe -m pytest -s tests\test_garmin_sync.py::test_garmin_connect_login_succeeds"""
 """"""
 """passed 25.10.2026"""
@@ -111,8 +111,8 @@ def test_sync_garmin_data_logs_in_and_maps_activities(monkeypatch):
         def __init__(self, email, password):
             client_calls.append(("init", email, password))
 
-        def login(self):
-            client_calls.append(("login",))
+        def login(self, tokenstore=None):
+            client_calls.append(("login", tokenstore))
 
         def get_activities_by_date(self, start_date, end_date):
             client_calls.append(("get_activities_by_date", start_date, end_date))
@@ -129,7 +129,7 @@ def test_sync_garmin_data_logs_in_and_maps_activities(monkeypatch):
 
     assert client_calls == [
         ("init", "user@example.com", "secret"),
-        ("login",),
+        ("login", garmin_sync.TOKEN_DIR),
         ("get_activities_by_date", "2026-10-17", "2026-10-17"),
     ]
     expected_activities = [
@@ -157,13 +157,71 @@ def test_sync_garmin_data_propagates_login_errors(monkeypatch):
         def __init__(self, email, password):
             pass
 
-        def login(self):
+        def login(self, tokenstore=None):
             raise RuntimeError("Garmin login failed")
 
     monkeypatch.setattr(garmin_sync, "Garmin", FakeGarmin)
 
     with pytest.raises(RuntimeError, match="Garmin login failed"):
         garmin_sync.sync_garmin_data("user@example.com", "secret")
+
+
+def test_get_garmin_client_uses_dotenv_credentials_and_token_store(monkeypatch):
+    client_calls = []
+
+    class FakeGarmin:
+        def __init__(self, email, password):
+            client_calls.append(("init", email, password))
+
+        def login(self, tokenstore=None):
+            client_calls.append(("login", tokenstore))
+
+    monkeypatch.setattr(garmin_sync, "Garmin", FakeGarmin)
+    monkeypatch.setenv("GARMIN_EMAIL", "user@example.com")
+    monkeypatch.setenv("GARMIN_PASSWORD", "secret")
+
+    client = garmin_sync.get_garmin_client()
+
+    assert isinstance(client, FakeGarmin)
+    assert client_calls == [
+        ("init", "user@example.com", "secret"),
+        ("login", garmin_sync.TOKEN_DIR),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("error", "status_code", "message"),
+    [
+        (
+            garmin_sync.GarminConnectTooManyRequestsError("rate limited"),
+            429,
+            "rate limited",
+        ),
+        (
+            garmin_sync.GarminConnectAuthenticationError("invalid credentials"),
+            401,
+            "authentication failed",
+        ),
+    ],
+)
+def test_sync_activities_returns_specific_garmin_errors(
+    monkeypatch, error, status_code, message
+):
+    def fail_sync(**kwargs):
+        raise error
+
+    monkeypatch.setattr(garmin_sync, "sync_garmin_data", fail_sync)
+
+    payload = garmin_sync.GarminSyncRequest(
+        email="user@example.com",
+        password="secret",
+    )
+
+    with pytest.raises(garmin_sync.HTTPException) as exc_info:
+        garmin_sync.sync_activities(payload)
+
+    assert exc_info.value.status_code == status_code
+    assert message in exc_info.value.detail.lower()
 
 
 def test_garmin_sync_route_is_registered():
