@@ -189,6 +189,29 @@ def test_get_garmin_client_uses_dotenv_credentials_and_token_store(monkeypatch):
     ]
 
 
+def test_get_garmin_client_uses_saved_token_without_credentials(monkeypatch):
+    client_calls = []
+
+    class FakeGarmin:
+        def __init__(self, email, password):
+            client_calls.append(("init", email, password))
+
+        def login(self, tokenstore=None):
+            client_calls.append(("login", tokenstore))
+
+    monkeypatch.setattr(garmin_sync, "Garmin", FakeGarmin)
+    monkeypatch.delenv("GARMIN_EMAIL", raising=False)
+    monkeypatch.delenv("GARMIN_PASSWORD", raising=False)
+
+    client = garmin_sync.get_garmin_client()
+
+    assert isinstance(client, FakeGarmin)
+    assert client_calls == [
+        ("init", None, None),
+        ("login", garmin_sync.TOKEN_DIR),
+    ]
+
+
 @pytest.mark.parametrize(
     ("error", "status_code", "message"),
     [
@@ -250,3 +273,18 @@ def test_sync_activities_endpoint(monkeypatch):
     assert result["status"] == "success"
     assert result["count"] == 1
     assert called == [("test@example.com", "pass", "2026-10-01", "2026-10-10")]
+
+
+def test_sync_activities_accepts_empty_credentials_for_saved_token(monkeypatch):
+    called = []
+
+    def fake_sync(GARMIN_EMAIL, GARMIN_PASSWORD, date_start, date_end):
+        called.append((GARMIN_EMAIL, GARMIN_PASSWORD, date_start, date_end))
+        return []
+
+    monkeypatch.setattr(garmin_sync, "sync_garmin_data", fake_sync)
+
+    result = garmin_sync.sync_activities(garmin_sync.GarminSyncRequest())
+
+    assert result["status"] == "success"
+    assert called == [(None, None, "2026-10-17", "2026-10-17")]

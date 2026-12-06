@@ -15,35 +15,13 @@
 
     <main>
         <p class="eyebrow">Garmin Connect</p>
-        <h2>Synchronizace aktivit</h2>
+        <h2>Synchronizace uloženým tokenem</h2>
         <p class="intro">
-            Zadejte přihlašovací údaje ke Garmin Connect a období, za které chcete aktivity načíst.
+            Vyberte období. Synchronizace se pokusí použít váš uložený Garmin token.
         </p>
 
-        <section class="card" aria-label="Přihlašovací údaje a období synchronizace">
-            <form id="garmin-sync-form">
-                <div class="field">
-                    <label for="garmin-email">E-mail ke Garmin Connect</label>
-                    <input
-                        id="garmin-email"
-                        name="email"
-                        type="email"
-                        autocomplete="username"
-                        required
-                    >
-                </div>
-
-                <div class="field">
-                    <label for="garmin-password">Heslo</label>
-                    <input
-                        id="garmin-password"
-                        name="password"
-                        type="password"
-                        autocomplete="current-password"
-                        required
-                    >
-                </div>
-
+        <section class="card" aria-label="Období synchronizace">
+            <form id="saved-token-sync-form">
                 <fieldset class="date-range">
                     <legend>Období aktivit</legend>
                     <div class="field">
@@ -57,7 +35,8 @@
                 </fieldset>
 
                 <p class="hint">
-                    Přihlašovací údaje slouží výhradně k jednorázovému načtení aktivit z vašeho účtu Garmin Connect a neukládají se.
+                    Pokud token chybí nebo už neplatí,
+                    <a href="/synchronize/login">přihlaste se pomocí e-mailu a hesla</a>.
                 </p>
                 <button class="submit-button" id="sync-button" type="submit">
                     <span id="button-label">Synchronizovat aktivity</span>
@@ -69,7 +48,7 @@
     </main>
 
     <script>
-        const form = document.querySelector("#garmin-sync-form");
+        const form = document.querySelector("#saved-token-sync-form");
         const status = document.querySelector("#sync-status");
         const syncButton = document.querySelector("#sync-button");
         const buttonLabel = document.querySelector("#button-label");
@@ -77,30 +56,21 @@
         const dateStartInput = document.querySelector("#date-start");
         const dateEndInput = document.querySelector("#date-end");
 
-        // Nastavení výchozích dat, pokud nejsou vyplněna: konec = dnes, začátek = před 7 dny
         const today = new Date();
         const weekAgo = new Date();
         weekAgo.setDate(today.getDate() - 7);
+        const formatDate = (date) => date.toISOString().split("T")[0];
 
-        const formatDate = (d) => d.toISOString().split("T")[0];
-
-        if (!dateEndInput.value) {
-            dateEndInput.value = formatDate(today);
-        }
-        if (!dateStartInput.value) {
-            dateStartInput.value = formatDate(weekAgo);
-        }
+        dateEndInput.value = formatDate(today);
+        dateStartInput.value = formatDate(weekAgo);
 
         form.addEventListener("submit", async (event) => {
             event.preventDefault();
-
-            const email = document.querySelector("#garmin-email").value.trim();
-            const password = document.querySelector("#garmin-password").value;
             const date_start = dateStartInput.value;
             const date_end = dateEndInput.value;
 
-            if (!email || !password || !date_start || !date_end) {
-                status.textContent = "Vyplňte prosím všechna povinná pole.";
+            if (!date_start || !date_end) {
+                status.textContent = "Vyberte prosím období synchronizace.";
                 status.className = "notice notice-error";
                 status.hidden = false;
                 return;
@@ -113,35 +83,30 @@
                 return;
             }
 
-            // Indikace načítání
             syncButton.disabled = true;
             buttonSpinner.hidden = false;
             buttonLabel.textContent = "Probíhá synchronizace...";
-            status.textContent = "Připojování ke Garmin Connect a stahování aktivit. Může to chvíli trvat...";
+            status.textContent = "Připojování pomocí uloženého tokenu a stahování aktivit...";
             status.className = "notice";
             status.hidden = false;
 
             try {
                 const response = await fetch("/api/garmin/sync", {
                     method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
+                    headers: {"Content-Type": "application/json"},
                     body: JSON.stringify({
-                        email: email,
-                        password: password,
                         date_start: date_start,
                         date_end: date_end
                     })
                 });
-
                 const data = await response.json();
 
                 if (!response.ok) {
                     throw new Error(data.detail || `Chyba serveru (${response.status})`);
                 }
 
-                status.innerHTML = `Synchronizace byla úspěšná! Do databáze bylo uloženo <strong>${data.count}</strong> aktivit. <a href="/" style="text-decoration: underline; font-weight: bold; margin-left: 0.5rem;">Zpět na přehled &rarr;</a>`;
+                status.textContent =
+                    `Synchronizace byla úspěšná. Do databáze bylo uloženo ${data.count} aktivit.`;
                 status.className = "notice notice-success";
             } catch (error) {
                 status.textContent = `Synchronizace se nezdařila: ${error.message}`;

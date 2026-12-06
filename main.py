@@ -48,6 +48,11 @@ def read_synchronize():
     return FileResponse(STATIC_DIR / "synchronize.html")
 
 
+@app.get("/synchronize/login", response_class=FileResponse)
+def read_synchronize_login():
+    return FileResponse(STATIC_DIR / "synchronize_login.html")
+
+
 @app.get("/synchronize.html")
 def redirect_synchronize():
     return RedirectResponse(url="/synchronize")

@@ -30,8 +30,8 @@ class GarminActivityInput(unified_activity_service.UnifiedActivityData):
 
 
 class GarminSyncRequest(BaseModel):
-    email: str = Field(..., description="Garmin Connect e-mail")
-    password: str = Field(..., description="Garmin Connect heslo")
+    email: str | None = Field(None, description="Garmin Connect e-mail")
+    password: str | None = Field(None, description="Garmin Connect heslo")
     date_start: str = Field("2026-10-17", description="Počáteční datum (YYYY-MM-DD)")
     date_end: str = Field("2026-10-17", description="Koncové datum (YYYY-MM-DD)")
 
@@ -78,7 +78,10 @@ def sync_activities(payload: GarminSyncRequest):
     except GarminConnectAuthenticationError as exc:
         raise HTTPException(
             status_code=401,
-            detail="Garmin Connect authentication failed. Check your email and password.",
+            detail=(
+                "Garmin Connect authentication failed. The saved token may be expired; "
+                "enter your email and password to create or refresh it."
+            ),
         ) from exc
     except Exception as exc:
         print(f"Error during Garmin sync: {exc}")
@@ -92,15 +95,9 @@ def get_garmin_client(
     email: str | None = None,
     password: str | None = None,
 ) -> Garmin:
-    """Return an authenticated client, preferring credentials from the environment."""
+    """Return an authenticated client using saved tokens or supplied credentials."""
     email = email if email is not None else os.getenv("GARMIN_EMAIL")
     password = password if password is not None else os.getenv("GARMIN_PASSWORD")
-    if not email or not password:
-        raise ValueError(
-            "Garmin credentials are required; provide them or set GARMIN_EMAIL "
-            "and GARMIN_PASSWORD in the environment or .env file."
-        )
-
     client = Garmin(email, password)
     # Garmin loads saved OAuth tokens first and stores new tokens here after login.
     client.login(tokenstore=TOKEN_DIR)
