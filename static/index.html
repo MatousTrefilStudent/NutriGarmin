@@ -72,7 +72,81 @@
                     </li>
                 </ul>
             </section>
+
+            <section
+                class="card dashboard-card activities-card"
+                aria-labelledby="activities-heading"
+            >
+                <a
+                    class="activity-card-overlay"
+                    href="/activities"
+                    aria-label="Zobrazit všechny aktivity"
+                ></a>
+                <h3 id="activities-heading">POSLEDNÍ AKTIVITY</h3>
+                <ul class="activity-list" id="recent-activities" aria-live="polite">
+                    <li class="activity-message">Načítání aktivit…</li>
+                </ul>
+            </section>
         </div>
     </main>
+    <script>
+        const activityList = document.querySelector("#recent-activities");
+
+        function formatDuration(seconds) {
+            const totalMinutes = Math.floor(seconds / 60);
+            const hours = Math.floor(totalMinutes / 60);
+            const minutes = totalMinutes % 60;
+            return hours ? `${hours} h ${minutes} min` : `${minutes} min`;
+        }
+
+        function formatDate(dateString) {
+            return new Date(`${dateString}T00:00:00`).toLocaleDateString("cs-CZ");
+        }
+
+        function showActivityMessage(message, isError = false) {
+            const item = document.createElement("li");
+            item.className = isError ? "activity-message notice-error" : "activity-message";
+            item.textContent = message;
+            activityList.replaceChildren(item);
+        }
+
+        async function loadRecentActivities() {
+            try {
+                const response = await fetch("/api/activities?limit=5");
+                if (!response.ok) {
+                    throw new Error(`Chyba serveru (${response.status})`);
+                }
+
+                const activities = await response.json();
+                if (!activities.length) {
+                    showActivityMessage("Zatím nejsou synchronizovány žádné aktivity.");
+                    return;
+                }
+
+                activityList.replaceChildren();
+                for (const activity of activities) {
+                    const item = document.createElement("li");
+                    const link = document.createElement("a");
+                    link.className = "activity-item-link";
+                    link.href = `/activities/${activity.id}`;
+
+                    const name = document.createElement("strong");
+                    name.textContent = activity.activity_type;
+                    const details = document.createElement("span");
+                    details.textContent =
+                        `${formatDate(activity.date)} · ${formatDuration(activity.seconds_of_duration)} · ` +
+                        `${Math.round(activity.calories_burned)} kcal`;
+
+                    link.append(name, details);
+                    item.append(link);
+                    activityList.append(item);
+                }
+            } catch (error) {
+                showActivityMessage(`Aktivity se nepodařilo načíst: ${error.message}`, true);
+            }
+        }
+
+        loadRecentActivities();
+    </script>
 </body>
 </html>

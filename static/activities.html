@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f4f7f5">
+    <title>Aktivity | NutriConnect</title>
+    <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+    <header class="topbar">
+        <p class="brand">NUTRICONNECT</p>
+        <a class="back-link" href="/">Zpět na denní přehled</a>
+    </header>
+
+    <main class="activity-page-main">
+        <p class="eyebrow">Garmin Connect</p>
+        <h2>Všechny aktivity</h2>
+        <p class="intro">Vyberte aktivitu, jejíž podrobnosti chcete zobrazit.</p>
+        <p class="notice" id="activities-status" role="status" aria-live="polite">
+            Načítání aktivit…
+        </p>
+        <ul class="activity-page-list" id="all-activities"></ul>
+    </main>
+
+    <script>
+        const activityList = document.querySelector("#all-activities");
+        const status = document.querySelector("#activities-status");
+
+        function formatDuration(seconds) {
+            const totalMinutes = Math.floor(seconds / 60);
+            const hours = Math.floor(totalMinutes / 60);
+            const minutes = totalMinutes % 60;
+            return hours ? `${hours} h ${minutes} min` : `${minutes} min`;
+        }
+
+        function formatDate(dateString) {
+            return new Date(`${dateString}T00:00:00`).toLocaleDateString("cs-CZ");
+        }
+
+        function addActivity(activity) {
+            const item = document.createElement("li");
+            const link = document.createElement("a");
+            link.className = "activity-item-link";
+            link.href = `/activities/${activity.id}`;
+
+            const name = document.createElement("strong");
+            name.textContent = activity.activity_type;
+            const details = document.createElement("span");
+            details.textContent =
+                `${formatDate(activity.date)} · ${formatDuration(activity.seconds_of_duration)}`;
+            const calories = document.createElement("span");
+            calories.className = "activity-calories";
+            calories.textContent = `${Math.round(activity.calories_burned)} kcal`;
+
+            link.append(name, details, calories);
+            item.append(link);
+            activityList.append(item);
+        }
+
+        async function loadActivities() {
+            try {
+                const response = await fetch("/api/activities");
+                if (!response.ok) {
+                    throw new Error(`Chyba serveru (${response.status})`);
+                }
+
+                const activities = await response.json();
+                status.hidden = true;
+                if (!activities.length) {
+                    status.textContent = "Zatím nejsou synchronizovány žádné aktivity.";
+                    status.className = "notice";
+                    status.hidden = false;
+                    return;
+                }
+
+                for (const activity of activities) {
+                    addActivity(activity);
+                }
+            } catch (error) {
+                status.textContent = `Aktivity se nepodařilo načíst: ${error.message}`;
+                status.className = "notice notice-error";
+                status.hidden = false;
+            }
+        }
+
+        loadActivities();
+    </script>
+</body>
+</html>

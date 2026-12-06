@@ -9,6 +9,8 @@ from db import crud, models, schemas
 from db.crud import (
     create_activity_record,
     create_food_entry,
+    get_activity_record,
+    get_activity_records,
     get_activity_records_by_date,
     get_food_entries_by_date,
 )
@@ -167,6 +169,55 @@ def test_get_activity_records_by_date_filters_by_date_and_user(db_session):
     assert user2_records[0].activity_type == "cycling"
 
     assert get_activity_records_by_date(db_session, "2026-01-01", user_id=1) == []
+
+
+def test_get_activity_records_orders_newest_first_and_applies_limit(db_session):
+    activities = [
+        ActivityCreate(
+            date="2026-10-17",
+            activity_type="older",
+            seconds_of_duration=900,
+            calories_burned=100,
+        ),
+        ActivityCreate(
+            date="2026-10-18",
+            activity_type="earlier today",
+            seconds_of_duration=1200,
+            calories_burned=150,
+        ),
+        ActivityCreate(
+            date="2026-10-18",
+            activity_type="later today",
+            seconds_of_duration=1800,
+            calories_burned=200,
+        ),
+    ]
+    records = [
+        create_activity_record(db_session, activity)
+        for activity in activities
+    ]
+    create_activity_record(
+        db_session,
+        ActivityCreate(
+            date="2026-10-19",
+            activity_type="another user's activity",
+            seconds_of_duration=600,
+            calories_burned=50,
+        ),
+        user_id=2,
+    )
+
+    assert [record.activity_type for record in get_activity_records(db_session)] == [
+        "later today",
+        "earlier today",
+        "older",
+    ]
+    assert [
+        record.activity_type
+        for record in get_activity_records(db_session, limit=2)
+    ] == ["later today", "earlier today"]
+    assert get_activity_record(db_session, records[0].id) == records[0]
+    assert get_activity_record(db_session, records[0].id, user_id=2) is None
 
 
 def test_create_food_entry_custom_user_id(db_session, sample_food_create):

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional
 
 # Base schema for Food
@@ -29,3 +29,8 @@ class ActivityCreate(BaseModel):
     seconds_of_duration: int
     calories_burned: float
     beats_per_minute_average: Optional[int] = None
+
+
+class ActivityResponse(ActivityCreate):
+    id: int
+    model_config = ConfigDict(from_attributes=True)

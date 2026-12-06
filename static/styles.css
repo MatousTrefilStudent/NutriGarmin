@@ -121,6 +121,131 @@ h2 {
     letter-spacing: 0.08em;
 }
 
+.activities-card {
+    position: relative;
+}
+
+.activity-card-overlay {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    border-radius: inherit;
+}
+
+.activity-card-overlay:focus-visible {
+    outline-offset: 5px;
+}
+
+.activities-card h3 {
+    position: relative;
+    pointer-events: none;
+}
+
+.activity-list {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    pointer-events: none;
+}
+
+.activity-list li {
+    position: relative;
+    z-index: 1;
+}
+
+.activity-item-link {
+    display: grid;
+    gap: 0.3rem;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid #eef2ef;
+    color: #53665e;
+    text-decoration: none;
+    pointer-events: auto;
+}
+
+.activity-item-link:hover strong {
+    color: #247653;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+}
+
+.activity-item-link strong {
+    color: #172a25;
+}
+
+.activity-message {
+    position: relative;
+    z-index: 1;
+    padding: 0.75rem 0;
+    color: #63766d;
+    pointer-events: none;
+}
+
+.activity-message.notice-error {
+    color: #b3261e;
+}
+
+.activity-page-main {
+    width: min(100% - 2rem, 960px);
+}
+
+.activity-page-list {
+    display: grid;
+    gap: 0.75rem;
+    margin: 1.75rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.activity-page-list .activity-item-link {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem 1rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid #e1e9e4;
+    border-radius: 0.85rem;
+    background: #fff;
+    box-shadow: 0 8px 24px rgb(23 42 37 / 5%);
+}
+
+.activity-page-list .activity-item-link span {
+    grid-column: 1;
+}
+
+.activity-page-list .activity-item-link .activity-calories {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    color: #247653;
+    font-weight: 750;
+}
+
+.activity-details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin: 1.75rem 0 0;
+}
+
+.activity-details div {
+    padding: 1rem;
+    border-radius: 0.75rem;
+    background: #f4f7f5;
+}
+
+.activity-details dt {
+    margin-bottom: 0.35rem;
+    color: #63766d;
+    font-size: 0.85rem;
+}
+
+.activity-details dd {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 750;
+}
+
 .metric {
     display: flex;
     align-items: baseline;
@@ -267,6 +392,10 @@ a:focus-visible {
 
 @media (max-width: 600px) {
     .dashboard-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .activity-details {
         grid-template-columns: 1fr;
     }
 }

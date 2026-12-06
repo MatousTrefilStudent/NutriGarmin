@@ -2,14 +2,17 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Timer
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from data_input.adapters import manual_input
 from data_input.adapters.garmin_sync import router as garmin_sync_router
 from data_input.adapters.manual_input import router as manual_input_router
+from db import crud, schemas
+from db.database import get_db
 
 BASE_DIR = Path(__file__).resolve().parent
 # Keep the website files in the project's static directory.
@@ -48,6 +51,34 @@ def read_synchronize():
 @app.get("/synchronize.html")
 def redirect_synchronize():
     return RedirectResponse(url="/synchronize")
+
+
+@app.get("/activities", response_class=FileResponse)
+def read_activities_page():
+    return FileResponse(STATIC_DIR / "activities.html")
+
+
+@app.get("/activities/{activity_id}", response_class=FileResponse)
+def read_activity_page(activity_id: int):
+    if activity_id < 1:
+        raise HTTPException(status_code=404, detail="Activity not found")
+    return FileResponse(STATIC_DIR / "activity.html")
+
+
+@app.get("/api/activities", response_model=list[schemas.ActivityResponse])
+def read_activities(
+    limit: int | None = Query(default=None, ge=1),
+    db: Session = Depends(get_db),
+):
+    return crud.get_activity_records(db, limit=limit)
+
+
+@app.get("/api/activities/{activity_id}", response_model=schemas.ActivityResponse)
+def read_activity(activity_id: int, db: Session = Depends(get_db)):
+    activity = crud.get_activity_record(db, activity_id)
+    if activity is None:
+        raise HTTPException(status_code=404, detail="Activity not found")
+    return activity
 
 
 if __name__ == "__main__":

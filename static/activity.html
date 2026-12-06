@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f4f7f5">
+    <title>Detail aktivity | NutriConnect</title>
+    <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+    <header class="topbar">
+        <p class="brand">NUTRICONNECT</p>
+        <a class="back-link" href="/activities">Zpět na všechny aktivity</a>
+    </header>
+
+    <main>
+        <p class="eyebrow">Garmin Connect</p>
+        <h2 id="activity-name">Detail aktivity</h2>
+        <p class="notice" id="activity-status" role="status" aria-live="polite">
+            Načítání aktivity…
+        </p>
+        <section class="card" id="activity-card" aria-label="Souhrn aktivity" hidden>
+            <dl class="activity-details">
+                <div>
+                    <dt>Datum</dt>
+                    <dd id="activity-date"></dd>
+                </div>
+                <div>
+                    <dt>Délka</dt>
+                    <dd id="activity-duration"></dd>
+                </div>
+                <div>
+                    <dt>Spálené kalorie</dt>
+                    <dd id="activity-calories"></dd>
+                </div>
+                <div id="average-heart-rate-field" hidden>
+                    <dt>Průměrný tep</dt>
+                    <dd id="activity-heart-rate"></dd>
+                </div>
+            </dl>
+        </section>
+    </main>
+
+    <script>
+        const activityId = Number(window.location.pathname.split("/").pop());
+        const status = document.querySelector("#activity-status");
+        const card = document.querySelector("#activity-card");
+
+        function formatDuration(seconds) {
+            const totalMinutes = Math.floor(seconds / 60);
+            const hours = Math.floor(totalMinutes / 60);
+            const minutes = totalMinutes % 60;
+            const remainingSeconds = seconds % 60;
+            if (hours) {
+                return `${hours} h ${minutes} min`;
+            }
+            if (minutes) {
+                return `${minutes} min ${remainingSeconds} s`;
+            }
+            return `${remainingSeconds} s`;
+        }
+
+        function formatDate(dateString) {
+            return new Date(`${dateString}T00:00:00`).toLocaleDateString("cs-CZ");
+        }
+
+        async function loadActivity() {
+            if (!Number.isInteger(activityId) || activityId < 1) {
+                status.textContent = "Neplatné ID aktivity.";
+                status.className = "notice notice-error";
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/activities/${activityId}`);
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || `Chyba serveru (${response.status})`);
+                }
+
+                const activity = await response.json();
+                document.title = `${activity.activity_type} | NutriConnect`;
+                document.querySelector("#activity-name").textContent = activity.activity_type;
+                document.querySelector("#activity-date").textContent = formatDate(activity.date);
+                document.querySelector("#activity-duration").textContent =
+                    formatDuration(activity.seconds_of_duration);
+                document.querySelector("#activity-calories").textContent =
+                    `${Math.round(activity.calories_burned)} kcal`;
+
+                if (activity.beats_per_minute_average !== null) {
+                    document.querySelector("#activity-heart-rate").textContent =
+                        `${activity.beats_per_minute_average} tepů/min`;
+                    document.querySelector("#average-heart-rate-field").hidden = false;
+                }
+
+                status.hidden = true;
+                card.hidden = false;
+            } catch (error) {
+                status.textContent = `Aktivitu se nepodařilo načíst: ${error.message}`;
+                status.className = "notice notice-error";
+            }
+        }
+
+        loadActivity();
+    </script>
+</body>
+</html>
