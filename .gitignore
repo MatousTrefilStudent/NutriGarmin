@@ -1,5 +1,6 @@
 # Virtuální prostředí
 venv/
+.venv/
 env/
 ENV/
 
