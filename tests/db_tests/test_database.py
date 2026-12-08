@@ -1,11 +1,19 @@
+import asyncio
 from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy import MetaData
+from sqlalchemy import MetaData, create_engine, inspect
 from sqlalchemy.orm import Session
 
 from db import database
-from db.database import SQLALCHEMY_DATABASE_URL, Base, SessionLocal, engine, get_db
+from db.database import (
+    SQLALCHEMY_DATABASE_URL,
+    Base,
+    SessionLocal,
+    engine,
+    get_db,
+    init_db,
+)
 
 
 def test_database_url_configured():
@@ -37,6 +45,27 @@ def test_base_declarative_metadata():
     """Verify that Base is a declarative base having SQLAlchemy metadata."""
     assert hasattr(Base, "metadata")
     assert isinstance(Base.metadata, MetaData)
+
+
+def test_app_startup_creates_activity_record_table(monkeypatch):
+    from main import app
+
+    test_engine = create_engine("sqlite://")
+    monkeypatch.setattr(
+        "main.init_db",
+        lambda: init_db(test_engine),
+    )
+
+    async def start_app():
+        async with app.router.lifespan_context(app):
+            pass
+
+    try:
+        asyncio.run(start_app())
+
+        assert "activity_record" in inspect(test_engine).get_table_names()
+    finally:
+        test_engine.dispose()
 
 
 def test_get_db_yields_session_and_closes(monkeypatch):

@@ -1,4 +1,5 @@
 from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 # Database file location (creates app.db in the root folder)
@@ -22,3 +23,9 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def init_db(bind: Engine = engine) -> None:
+    from db import models
+
+    models.Base.metadata.create_all(bind=bind)
