@@ -89,13 +89,13 @@ def read_activity(activity_id: int, db: Session = Depends(get_db)):
 if __name__ == "__main__":
     import uvicorn
 
-    print(f"\nNutriGarmin server running on: http://127.0.0.1:8000\n")
+    print(f"\nNutriGarmin server running on: http://127.0.0.1:8001\n")
 
     # Run the development server when this file is executed directly.
     uvicorn.run(
         "main:app",
         host="127.0.0.1",
-        port=8000,
+        port=8001,
         reload=True,
         reload_includes=["*.py", "*.html", "*.css"],
         app_dir=str(BASE_DIR),
