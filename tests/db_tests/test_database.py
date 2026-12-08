@@ -63,7 +63,39 @@ def test_app_startup_creates_activity_record_table(monkeypatch):
     try:
         asyncio.run(start_app())
 
-        assert "activity_record" in inspect(test_engine).get_table_names()
+        inspector = inspect(test_engine)
+        assert "activity_record" in inspector.get_table_names()
+        assert "garmin_activity_id" in {
+            column["name"] for column in inspector.get_columns("activity_record")
+        }
+        assert any(
+            index["name"] == "uq_activity_record_garmin_activity_id"
+            and index["unique"]
+            for index in inspector.get_indexes("activity_record")
+        )
+    finally:
+        test_engine.dispose()
+
+
+def test_init_db_migrates_existing_activity_record_table():
+    test_engine = create_engine("sqlite://")
+    try:
+        with test_engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE activity_record (id INTEGER PRIMARY KEY)"
+            )
+
+        init_db(test_engine)
+
+        inspector = inspect(test_engine)
+        assert "garmin_activity_id" in {
+            column["name"] for column in inspector.get_columns("activity_record")
+        }
+        assert any(
+            index["name"] == "uq_activity_record_garmin_activity_id"
+            and index["unique"]
+            for index in inspector.get_indexes("activity_record")
+        )
     finally:
         test_engine.dispose()
 

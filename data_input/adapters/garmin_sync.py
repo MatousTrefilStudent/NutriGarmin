@@ -26,7 +26,11 @@ router = APIRouter(prefix="/api/garmin", tags=["Garmin Connect"])
 # ==========================================
 
 class GarminActivityInput(unified_activity_service.UnifiedActivityData):
-    pass
+    garmin_activity_id: int | None = Field(
+        default=None,
+        gt=0,
+        description="Unique activity ID from Garmin Connect",
+    )
 
 
 class GarminSyncRequest(BaseModel):
@@ -46,9 +50,22 @@ def add_garmin_activity(activity: GarminActivityInput):
     Endpoint to add a manual activity entry.
     Backup in case the Garmin API is unavailable. Accepts a JSON payload with activity details.
     """
-    unified_activity_service.save_activity_to_db(activity)
+    saved_activity = unified_activity_service.save_activity_to_db(
+        activity,
+        garmin_activity_id=activity.garmin_activity_id,
+    )
+    if saved_activity is None:
+        return {
+            "message": "Garmin activity already exists",
+            "data": activity.model_dump(),
+            "duplicate": True,
+        }
 
-    return {"message": "Garmin activity added successfully", "data": activity.model_dump()}
+    return {
+        "message": "Garmin activity added successfully",
+        "data": activity.model_dump(),
+        "duplicate": False,
+    }
 
 
 @router.post("/sync")
@@ -58,16 +75,24 @@ def sync_activities(payload: GarminSyncRequest):
     Downloads activities from Garmin and inserts them into the database.
     """
     try:
-        saved_activities = sync_garmin_data(
+        sync_results = sync_garmin_data(
             GARMIN_EMAIL=payload.email,
             GARMIN_PASSWORD=payload.password,
             date_start=payload.date_start,
             date_end=payload.date_end,
         )
+        saved_activities = [
+            result for result in sync_results if not result.get("duplicate", False)
+        ]
+        skipped_duplicates = len(sync_results) - len(saved_activities)
         return {
             "status": "success",
-            "message": f"Úspěšně synchronizováno {len(saved_activities)} aktivit.",
+            "message": (
+                f"Úspěšně synchronizováno {len(saved_activities)} aktivit. "
+                f"Přeskočeno duplicit: {skipped_duplicates}."
+            ),
             "count": len(saved_activities),
+            "skipped_duplicates": skipped_duplicates,
             "data": saved_activities,
         }
     except GarminConnectTooManyRequestsError as exc:
@@ -159,6 +184,9 @@ def sync_garmin_data(
             seconds_of_duration=seconds_of_duration,
             calories_burned=calories_burned,
             beats_per_minute_average=beats_per_minute_average,
+            garmin_activity_id=(
+                int(i["activityId"]) if i.get("activityId") is not None else None
+            ),
         )
         saved_activities.append(add_garmin_activity(activity))
         print(activity)

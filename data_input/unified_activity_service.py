@@ -51,8 +51,10 @@ class UnifiedActivityData(BaseModel):
 # ==========================================
 
 def save_activity_to_db(
-    activity_data: UnifiedActivityData, db_session: Optional[Session] = None
-) -> models.ActivityRecord:
+    activity_data: UnifiedActivityData,
+    db_session: Optional[Session] = None,
+    garmin_activity_id: int | None = None,
+) -> models.ActivityRecord | None:
     """
     Save unified activity data through the CRUD layer.
     
@@ -72,6 +74,7 @@ def save_activity_to_db(
         seconds_of_duration=activity_data.seconds_of_duration,
         calories_burned=activity_data.calories_burned,
         beats_per_minute_average=activity_data.beats_per_minute_average,
+        garmin_activity_id=garmin_activity_id,
     )
     if db_session is not None:
         return crud.create_activity_record(db=db_session, activity=activity, user_id=1)
