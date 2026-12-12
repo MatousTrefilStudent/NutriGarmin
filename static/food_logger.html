@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Záznam jídla | FitNutri Sync</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <main class="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+    <header class="mb-8">
+      <a href="/" class="text-sm font-semibold text-emerald-700 hover:text-emerald-800">FitNutri Sync</a>
+      <h1 class="mt-3 text-3xl font-bold tracking-tight">Záznam jídla</h1>
+      <p class="mt-2 text-slate-600">Vyhledejte potravinu nebo zadejte její výživové hodnoty ručně.</p>
+    </header>
+
+    <div id="notification" class="mb-5 hidden rounded-lg p-4 text-sm" role="status" aria-live="polite"></div>
+    <section class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-6">
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-3" role="tablist" aria-label="Způsob zadání">
+        <button class="tab-button rounded-lg bg-emerald-700 px-4 py-3 font-semibold text-white" data-tab="name" role="tab" aria-selected="true">Vyhledat podle názvu</button>
+        <button class="tab-button rounded-lg bg-slate-100 px-4 py-3 font-semibold text-slate-700" data-tab="barcode" role="tab" aria-selected="false">Čárový kód</button>
+        <button class="tab-button rounded-lg bg-slate-100 px-4 py-3 font-semibold text-slate-700" data-tab="manual" role="tab" aria-selected="false">Manuální zadání</button>
+      </div>
+
+      <section id="panel-name" class="tab-panel pt-6" role="tabpanel">
+        <form id="name-search-form" class="flex flex-col gap-3 sm:flex-row">
+          <label class="sr-only" for="name-query">Název potraviny</label>
+          <input id="name-query" type="search" minlength="2" required placeholder="Např. bílý jogurt" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-4 py-3 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100">
+          <button class="rounded-lg bg-emerald-700 px-5 py-3 font-semibold text-white hover:bg-emerald-800" type="submit">Hledat</button>
+        </form>
+        <div id="search-results" class="mt-5 space-y-3"></div>
+      </section>
+
+      <section id="panel-barcode" class="tab-panel hidden pt-6" role="tabpanel">
+        <form id="barcode-search-form" class="flex flex-col gap-3 sm:flex-row">
+          <label class="sr-only" for="barcode">Čárový kód EAN nebo UPC</label>
+          <input id="barcode" type="text" inputmode="numeric" autocomplete="off" placeholder="Zadejte EAN nebo UPC kód" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-4 py-3 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100">
+          <button class="rounded-lg bg-emerald-700 px-5 py-3 font-semibold text-white hover:bg-emerald-800" type="submit">Vyhledat kód</button>
+        </form>
+        <button id="camera-placeholder" type="button" class="mt-3 rounded-lg border border-dashed border-slate-400 px-4 py-3 text-sm text-slate-600 hover:bg-slate-50">Skenovat fotoaparátem (připravujeme)</button>
+        <div id="barcode-result" class="mt-5"></div>
+      </section>
+
+      <section id="panel-manual" class="tab-panel hidden pt-6" role="tabpanel">
+        <form id="manual-form" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label class="sm:col-span-2">Název potraviny
+            <input name="food_name" required maxlength="200" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
+          </label>
+          <label>Datum
+            <input name="date" type="date" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
+          </label>
+          <label>Spotřebované množství (g)
+            <input name="amount_g" type="number" min="0.1" step="0.1" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
+          </label>
+          <label>Energie (kcal / 100 g)
+            <input name="calories_kcal_100g" type="number" min="0" step="0.1" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
+          </label>
+          <label>Bílkoviny (g / 100 g)
+            <input name="protein_g_100g" type="number" min="0" step="0.1" value="0" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
+          </label>
+          <label>Sacharidy (g / 100 g)
+            <input name="carbs_g_100g" type="number" min="0" step="0.1" value="0" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
+          </label>
+          <label>Tuky (g / 100 g)
+            <input name="fat_g_100g" type="number" min="0" step="0.1" value="0" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
+          </label>
+          <div class="sm:col-span-2">
+            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Přibližné hodnoty porce</p>
+            <p id="manual-preview" class="mt-1 text-sm text-slate-700">Zadejte množství a výživové hodnoty.</p>
+          </div>
+          <button class="sm:col-span-2 rounded-lg bg-emerald-700 px-5 py-3 font-semibold text-white hover:bg-emerald-800" type="submit">Uložit potravinu</button>
+        </form>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="portion-dialog" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl p-0 shadow-xl backdrop:bg-slate-900/40">
+    <form id="portion-form" class="p-6">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <p id="portion-source" class="text-xs font-bold uppercase tracking-wide text-emerald-700"></p>
+          <h2 id="portion-name" class="mt-1 text-xl font-bold"></h2>
+          <p id="portion-brand" class="mt-1 text-sm text-slate-500"></p>
+        </div>
+        <button id="close-portion" type="button" aria-label="Zavřít" class="text-2xl leading-none text-slate-500">&times;</button>
+      </div>
+      <label class="mt-5 block">Množství (g)
+        <input id="portion-amount" type="number" min="0.1" step="0.1" value="100" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
+      </label>
+      <label class="mt-4 block">Datum
+        <input id="portion-date" type="date" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
+      </label>
+      <p id="portion-preview" class="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-700"></p>
+      <button class="mt-5 w-full rounded-lg bg-emerald-700 px-5 py-3 font-semibold text-white hover:bg-emerald-800" type="submit">Uložit do deníku</button>
+    </form>
+  </dialog>
+  <script src="/static/js/food_logger.js" defer></script>
+</body>
+</html>

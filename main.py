@@ -13,6 +13,7 @@ from data_input.adapters.garmin_sync import router as garmin_sync_router
 from data_input.adapters.manual_input import router as manual_input_router
 from db import crud, schemas
 from db.database import get_db
+from routers.food_input import router as food_input_router
 
 BASE_DIR = Path(__file__).resolve().parent
 # Keep the website files in the project's static directory.
@@ -21,6 +22,7 @@ STATIC_DIR = BASE_DIR / "static"
 app = FastAPI(title="NutriGarmin API")
 app.include_router(manual_input_router)
 app.include_router(garmin_sync_router)
+app.include_router(food_input_router)
 
 # Prevent browsers from caching files during development
 @app.middleware("http")
@@ -61,6 +63,11 @@ def redirect_synchronize():
 @app.get("/activities", response_class=FileResponse)
 def read_activities_page():
     return FileResponse(STATIC_DIR / "activities.html")
+
+
+@app.get("/food-logger", response_class=FileResponse)
+def read_food_logger_page():
+    return FileResponse(STATIC_DIR / "food_logger.html")
 
 
 @app.get("/activities/{activity_id}", response_class=FileResponse)

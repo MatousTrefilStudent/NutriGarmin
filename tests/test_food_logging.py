@@ -1,0 +1,129 @@
+from datetime import date
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+import requests
+
+from adapters.food_providers import FoodDatabaseAggregator, FoodDatabaseProvider
+from db import models
+from schemas.food_input import FoodItemPer100g
+from services.unified_food_service import UnifiedFoodInput, log_unified_food
+
+
+class FailingProvider(FoodDatabaseProvider):
+    source = "Unavailable"
+
+    def search_by_name(self, query: str) -> list[FoodItemPer100g]:
+        raise requests.Timeout("provider timed out")
+
+    def search_by_barcode(self, barcode: str) -> FoodItemPer100g | None:
+        raise requests.Timeout("provider timed out")
+
+
+class StaticProvider(FoodDatabaseProvider):
+    source = "Test provider"
+
+    def __init__(self, items: list[FoodItemPer100g]) -> None:
+        self.items = items
+
+    def search_by_name(self, query: str) -> list[FoodItemPer100g]:
+        return self.items
+
+    def search_by_barcode(self, barcode: str) -> FoodItemPer100g | None:
+        return next((item for item in self.items if item.barcode == barcode), None)
+
+
+def test_food_database_aggregator_continues_after_provider_timeout_and_deduplicates():
+    first = FoodItemPer100g(
+        name="Ovesné vločky",
+        barcode="123456",
+        source="First provider",
+        calories_kcal_100g=370,
+        protein_g_100g=13,
+        carbs_g_100g=60,
+        fat_g_100g=7,
+    )
+    duplicate = first.model_copy(update={"source": "Second provider"})
+    distinct_without_barcode = first.model_copy(
+        update={"name": "Jablko", "barcode": None, "source": "Second provider"}
+    )
+    aggregator = FoodDatabaseAggregator(
+        [
+            FailingProvider(),
+            StaticProvider([first]),
+            StaticProvider([duplicate, distinct_without_barcode]),
+        ]
+    )
+
+    results = aggregator.search_by_name("oves")
+
+    assert results == [first, distinct_without_barcode]
+    assert aggregator.search_by_barcode("123456") == first
+
+
+def test_log_unified_food_scales_portion_and_updates_daily_summary():
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    models.Base.metadata.create_all(bind=engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False)
+    db = session_factory()
+    try:
+        summary = models.DailySummary(
+            user_id=1,
+            date="2026-12-12",
+            calories_consumed=50,
+            calories_burned=300,
+            calories_net_balance=-250,
+        )
+        db.add(summary)
+        db.commit()
+
+        item = UnifiedFoodInput(
+            date=date(2026, 12, 12),
+            food_name="Jogurt",
+            source="Manual",
+            amount_g=150,
+            calories_kcal_100g=61,
+            protein_g_100g=3.5,
+            carbs_g_100g=4.7,
+            fat_g_100g=3.2,
+        )
+        entry = log_unified_food(db, item)
+
+        assert entry.calories_consumed == 91.5
+        assert entry.grams_of_protein == 5.3
+        assert entry.grams_of_carbs == 7.1
+        assert entry.grams_of_fat == 4.8
+        db.refresh(summary)
+        assert summary.calories_consumed == 91.5
+        assert summary.calories_burned == 300
+        assert summary.calories_net_balance == -208.5
+
+        db.add(
+            models.ActivityRecord(
+                user_id=1,
+                date="2026-12-13",
+                activity_type="Běh",
+                seconds_of_duration=1800,
+                calories_burned=250,
+            )
+        )
+        db.commit()
+        next_day_item = item.model_copy(update={"date": date(2026, 12, 13)})
+        log_unified_food(db, next_day_item)
+        next_day_summary = (
+            db.query(models.DailySummary)
+            .filter_by(user_id=1, date="2026-12-13")
+            .one()
+        )
+        assert next_day_summary.calories_burned == 250
+        assert next_day_summary.calories_net_balance == -158.5
+    finally:
+        db.close()
+        models.Base.metadata.drop_all(bind=engine)
+        engine.dispose()
