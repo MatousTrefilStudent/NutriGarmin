@@ -13,7 +13,7 @@ from data_input.adapters.garmin_sync import router as garmin_sync_router
 from data_input.adapters.manual_input import router as manual_input_router
 from db import crud, schemas
 
-from db.database import get_db
+from db.database import get_db, init_db
 from routers.food_input import router as food_input_router
 
 
