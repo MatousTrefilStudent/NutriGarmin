@@ -29,6 +29,7 @@ class ActivityCreate(BaseModel):
     seconds_of_duration: int
     calories_burned: float
     beats_per_minute_average: Optional[int] = None
+    garmin_activity_id: Optional[int] = Field(default=None, gt=0)
 
 
 class ActivityResponse(ActivityCreate):

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, ForeignKey
+from sqlalchemy import Column, Float, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import relationship
 try:
     from db.database import Base
@@ -30,9 +30,17 @@ class FoodEntry(Base):
 
 class ActivityRecord(Base):
     __tablename__ = "activity_record"
+    __table_args__ = (
+        Index(
+            "uq_activity_record_garmin_activity_id",
+            "garmin_activity_id",
+            unique=True,
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("user.id"), default=1)
+    garmin_activity_id = Column(Integer, nullable=True)
     date = Column(String, index=True)
     activity_type = Column(String)
     seconds_of_duration = Column("duration_seconds", Integer)

@@ -78,8 +78,9 @@ def test_add_garmin_activity_returns_input_and_saves_it(monkeypatch):
     )
     saved_activities = []
 
-    def save_activity(saved_activity):
+    def save_activity(saved_activity, garmin_activity_id=None):
         saved_activities.append(saved_activity)
+        return object()
 
     monkeypatch.setattr(
         garmin_sync.unified_activity_service,
@@ -97,6 +98,7 @@ def test_add_garmin_activity_returns_input_and_saves_it(monkeypatch):
 def test_sync_garmin_data_logs_in_and_maps_activities(monkeypatch):
     activities = [
         {
+            "activityId": 123456,
             "startTimeLocal": "2026-10-17 19:14:02",
             "activityType": {"typeKey": "running"},
             "duration": 9022.275390625,
@@ -119,10 +121,15 @@ def test_sync_garmin_data_logs_in_and_maps_activities(monkeypatch):
             return activities
 
     monkeypatch.setattr(garmin_sync, "Garmin", FakeGarmin)
+
+    def save_activity(activity, garmin_activity_id=None):
+        persisted_activities.append((activity, garmin_activity_id))
+        return object()
+
     monkeypatch.setattr(
         garmin_sync.unified_activity_service,
         "save_activity_to_db",
-        persisted_activities.append,
+        save_activity,
     )
 
     sync_results = garmin_sync.sync_garmin_data("user@example.com", "secret")
@@ -138,6 +145,7 @@ def test_sync_garmin_data_logs_in_and_maps_activities(monkeypatch):
             activity_type="running",
             seconds_of_duration=9022,
             calories_burned=250,
+            garmin_activity_id=123456,
         ),
         garmin_sync.GarminActivityInput(
             date=date(2026, 10, 17),
@@ -149,7 +157,9 @@ def test_sync_garmin_data_logs_in_and_maps_activities(monkeypatch):
     assert [item["data"] for item in sync_results] == [
         activity.model_dump() for activity in expected_activities
     ]
-    assert persisted_activities == expected_activities
+    assert persisted_activities == [
+        (activity, activity.garmin_activity_id) for activity in expected_activities
+    ]
 
 
 def test_sync_garmin_data_propagates_login_errors(monkeypatch):
@@ -272,7 +282,24 @@ def test_sync_activities_endpoint(monkeypatch):
 
     assert result["status"] == "success"
     assert result["count"] == 1
+    assert result["skipped_duplicates"] == 0
     assert called == [("test@example.com", "pass", "2026-10-01", "2026-10-10")]
+
+
+def test_sync_activities_reports_skipped_duplicates(monkeypatch):
+    monkeypatch.setattr(
+        garmin_sync,
+        "sync_garmin_data",
+        lambda **kwargs: [
+            {"message": "Garmin activity already exists", "duplicate": True, "data": {}}
+        ],
+    )
+
+    result = garmin_sync.sync_activities(garmin_sync.GarminSyncRequest())
+
+    assert result["count"] == 0
+    assert result["skipped_duplicates"] == 1
+    assert result["data"] == []
 
 
 def test_sync_activities_accepts_empty_credentials_for_saved_token(monkeypatch):

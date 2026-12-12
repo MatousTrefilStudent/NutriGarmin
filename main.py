@@ -12,14 +12,23 @@ from data_input.adapters import manual_input
 from data_input.adapters.garmin_sync import router as garmin_sync_router
 from data_input.adapters.manual_input import router as manual_input_router
 from db import crud, schemas
+
 from db.database import get_db
 from routers.food_input import router as food_input_router
+
 
 BASE_DIR = Path(__file__).resolve().parent
 # Keep the website files in the project's static directory.
 STATIC_DIR = BASE_DIR / "static"
 
-app = FastAPI(title="NutriGarmin API")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="NutriGarmin API", lifespan=lifespan)
 app.include_router(manual_input_router)
 app.include_router(garmin_sync_router)
 app.include_router(food_input_router)
@@ -96,13 +105,13 @@ def read_activity(activity_id: int, db: Session = Depends(get_db)):
 if __name__ == "__main__":
     import uvicorn
 
-    print(f"\nNutriGarmin server running on: http://127.0.0.1:8000\n")
+    print(f"\nNutriGarmin server running on: http://127.0.0.1:8001\n")
 
     # Run the development server when this file is executed directly.
     uvicorn.run(
         "main:app",
         host="127.0.0.1",
-        port=8000,
+        port=8001,
         reload=True,
         reload_includes=["*.py", "*.html", "*.css"],
         app_dir=str(BASE_DIR),

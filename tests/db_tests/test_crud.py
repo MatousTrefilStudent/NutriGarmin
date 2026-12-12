@@ -102,6 +102,21 @@ def test_create_activity_record_default_user(db_session, sample_activity_create)
     assert persisted.activity_type == sample_activity_create.activity_type
 
 
+def test_create_activity_record_skips_duplicate_garmin_id(
+    db_session, sample_activity_create
+):
+    activity = sample_activity_create.model_copy(
+        update={"garmin_activity_id": 987654321}
+    )
+
+    created = create_activity_record(db_session, activity)
+    duplicate = create_activity_record(db_session, activity)
+
+    assert created.garmin_activity_id == 987654321
+    assert duplicate is None
+    assert db_session.query(ActivityRecord).count() == 1
+
+
 def test_unified_activity_service_persists_canonical_calorie_name(db_session):
     activity = UnifiedActivityData(
         date=date(2026, 10, 17),

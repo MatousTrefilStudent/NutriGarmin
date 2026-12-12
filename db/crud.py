@@ -1,7 +1,8 @@
 from datetime import date
 
-from sqlalchemy.orm import Session
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 try:
     from db import models, schemas
 except ImportError:
@@ -36,8 +37,16 @@ def get_food_entries_by_date(db: Session, date_str: str, user_id: int = 1):
 
 def create_activity_record(db: Session, activity: schemas.ActivityCreate, user_id: int = 1):
     """Inserts a new activity record into zaznam_aktivity."""
+    if activity.garmin_activity_id is not None:
+        existing_activity = db.query(models.ActivityRecord).filter(
+            models.ActivityRecord.garmin_activity_id == activity.garmin_activity_id
+        ).first()
+        if existing_activity is not None:
+            return None
+
     db_activity = models.ActivityRecord(
         user_id=user_id,
+        garmin_activity_id=activity.garmin_activity_id,
         date=activity.date,
         activity_type=activity.activity_type,
         seconds_of_duration=activity.seconds_of_duration,
@@ -45,7 +54,17 @@ def create_activity_record(db: Session, activity: schemas.ActivityCreate, user_i
         beats_per_minute_average=activity.beats_per_minute_average
     )
     db.add(db_activity)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if activity.garmin_activity_id is not None:
+            existing_activity = db.query(models.ActivityRecord).filter(
+                models.ActivityRecord.garmin_activity_id == activity.garmin_activity_id
+            ).first()
+            if existing_activity is not None:
+                return None
+        raise
     db.refresh(db_activity)
     return db_activity
 
