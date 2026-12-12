@@ -4,9 +4,15 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import pytest
 import requests
 
-from adapters.food_providers import FoodDatabaseAggregator, FoodDatabaseProvider
+from adapters.food_providers import (
+    FoodDatabaseAggregator,
+    FoodDatabaseProvider,
+    FoodProvidersUnavailable,
+    OpenFoodFactsProvider,
+)
 from db import models
 from schemas.food_input import FoodItemPer100g
 from services.unified_food_service import UnifiedFoodInput, log_unified_food
@@ -61,6 +67,57 @@ def test_food_database_aggregator_continues_after_provider_timeout_and_deduplica
 
     assert results == [first, distinct_without_barcode]
     assert aggregator.search_by_barcode("123456") == first
+
+
+def test_food_database_aggregator_reports_when_all_providers_fail():
+    aggregator = FoodDatabaseAggregator([FailingProvider(), FailingProvider()])
+
+    with pytest.raises(FoodProvidersUnavailable):
+        aggregator.search_by_name("yogurt")
+    with pytest.raises(FoodProvidersUnavailable):
+        aggregator.search_by_barcode("123456")
+
+
+def test_open_food_facts_retries_once_after_transient_server_error(monkeypatch):
+    import adapters.food_providers as food_providers
+
+    first, second = requests.Response(), requests.Response()
+    first.status_code = 503
+    second.status_code = 200
+    second._content = b'{"products": []}'
+    calls = []
+
+    def fake_get(*args, **kwargs):
+        calls.append(args[0])
+        return first if len(calls) == 1 else second
+
+    monkeypatch.setattr(food_providers.requests, "get", fake_get)
+    monkeypatch.setattr(food_providers.time, "sleep", lambda delay: None)
+
+    assert OpenFoodFactsProvider().search_by_name("yogurt") == []
+    assert len(calls) == 2
+
+
+def test_open_food_facts_name_search_sends_query_to_text_search_endpoint(monkeypatch):
+    import adapters.food_providers as food_providers
+
+    response = requests.Response()
+    response.status_code = 200
+    response._content = b'{"products": []}'
+    captured = {}
+
+    def fake_get(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return response
+
+    monkeypatch.setattr(food_providers.requests, "get", fake_get)
+
+    assert OpenFoodFactsProvider().search_by_name("banana") == []
+    assert captured["url"].endswith("/cgi/search.pl")
+    assert captured["params"]["search_terms"] == "banana"
+    assert captured["params"]["search_simple"] == 1
+    assert captured["params"]["action"] == "process"
 
 
 def test_log_unified_food_scales_portion_and_updates_daily_summary():

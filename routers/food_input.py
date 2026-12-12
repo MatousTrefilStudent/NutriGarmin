@@ -1,7 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from adapters.food_providers import FoodDatabaseAggregator
+from adapters.food_providers import (
+    FoodDatabaseAggregator,
+    FoodProvidersUnavailable,
+)
 from db.database import get_db
 from schemas.food_input import (
     FoodFromDatabaseInput,
@@ -17,12 +20,24 @@ food_database = FoodDatabaseAggregator()
 
 @router.get("/search", response_model=list[FoodItemPer100g])
 def search_foods(q: str = Query(..., min_length=2, max_length=120)):
-    return food_database.search_by_name(q.strip())
+    try:
+        return food_database.search_by_name(q.strip())
+    except FoodProvidersUnavailable as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Databáze potravin jsou dočasně nedostupné. Zkuste to prosím později.",
+        ) from exc
 
 
 @router.get("/barcode/{barcode}", response_model=FoodItemPer100g)
 def search_food_by_barcode(barcode: str):
-    item = food_database.search_by_barcode(barcode.strip())
+    try:
+        item = food_database.search_by_barcode(barcode.strip())
+    except FoodProvidersUnavailable as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Databáze potravin jsou dočasně nedostupné. Zkuste to prosím později.",
+        ) from exc
     if item is None:
         raise HTTPException(
             status_code=404,

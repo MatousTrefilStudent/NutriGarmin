@@ -1,5 +1,6 @@
 import logging
 import os
+import time
 from abc import ABC, abstractmethod
 from typing import Any
 from urllib.parse import quote
@@ -10,6 +11,12 @@ from schemas.food_input import FoodItemPer100g
 
 LOGGER = logging.getLogger(__name__)
 REQUEST_TIMEOUT_SECONDS = 8
+TRANSIENT_STATUS_CODES = {502, 503, 504}
+TRANSIENT_RETRY_DELAY_SECONDS = 0.3
+
+
+class FoodProvidersUnavailable(RuntimeError):
+    """Raised when every configured food database request fails."""
 
 
 class FoodDatabaseProvider(ABC):
@@ -29,20 +36,22 @@ class FoodDatabaseProvider(ABC):
 class OpenFoodFactsProvider(FoodDatabaseProvider):
     source = "Open Food Facts"
     base_url = "https://world.openfoodfacts.org/api/v2"
+    search_url = "https://world.openfoodfacts.org/cgi/search.pl"
     user_agent = "NutriGarmin/1.0 (food logging feature)"
 
     def search_by_name(self, query: str) -> list[FoodItemPer100g]:
-        response = requests.get(
-            f"{self.base_url}/search",
+        response = _get(
+            self.search_url,
             params={
                 "search_terms": query,
+                "search_simple": 1,
+                "action": "process",
+                "json": 1,
                 "fields": "product_name,brands,code,nutriments",
                 "page_size": 20,
             },
             headers={"User-Agent": self.user_agent},
-            timeout=REQUEST_TIMEOUT_SECONDS,
         )
-        response.raise_for_status()
         products = response.json().get("products", [])
         return [
             item
@@ -51,13 +60,11 @@ class OpenFoodFactsProvider(FoodDatabaseProvider):
         ]
 
     def search_by_barcode(self, barcode: str) -> FoodItemPer100g | None:
-        response = requests.get(
+        response = _get(
             f"{self.base_url}/product/{quote(barcode, safe='')}.json",
             params={"fields": "product_name,brands,code,nutriments"},
             headers={"User-Agent": self.user_agent},
-            timeout=REQUEST_TIMEOUT_SECONDS,
         )
-        response.raise_for_status()
         payload = response.json()
         if payload.get("status") != 1:
             return None
@@ -88,12 +95,10 @@ class USDAFoodDataProvider(FoodDatabaseProvider):
         self.api_key = api_key or os.getenv("USDA_API_KEY", "DEMO_KEY")
 
     def search_by_name(self, query: str) -> list[FoodItemPer100g]:
-        response = requests.get(
+        response = _get(
             f"{self.base_url}/foods/search",
             params={"query": query, "api_key": self.api_key, "pageSize": 20},
-            timeout=REQUEST_TIMEOUT_SECONDS,
         )
-        response.raise_for_status()
         foods = response.json().get("foods", [])
         return [
             item
@@ -102,16 +107,14 @@ class USDAFoodDataProvider(FoodDatabaseProvider):
         ]
 
     def search_by_barcode(self, barcode: str) -> FoodItemPer100g | None:
-        response = requests.get(
+        response = _get(
             f"{self.base_url}/foods/search",
             params={
                 "query": barcode,
                 "api_key": self.api_key,
                 "pageSize": 20,
             },
-            timeout=REQUEST_TIMEOUT_SECONDS,
         )
-        response.raise_for_status()
         foods = response.json().get("foods", [])
         for food in foods:
             if str(food.get("gtinUpc") or "").strip() == barcode:
@@ -161,29 +164,39 @@ class FoodDatabaseAggregator:
     """Search providers independently and merge their normalized results."""
 
     def __init__(self, providers: list[FoodDatabaseProvider] | None = None) -> None:
-        self.providers = providers or [
+        self.providers = providers if providers is not None else [
             OpenFoodFactsProvider(),
             USDAFoodDataProvider(),
         ]
 
     def search_by_name(self, query: str) -> list[FoodItemPer100g]:
         results: list[FoodItemPer100g] = []
+        successful_providers = 0
         for provider in self.providers:
             try:
-                results.extend(provider.search_by_name(query))
+                provider_results = provider.search_by_name(query)
             except (requests.RequestException, ValueError) as exc:
-                LOGGER.warning("%s name search failed: %s", provider.source, exc)
+                _log_provider_failure(provider, "name", exc)
+            else:
+                successful_providers += 1
+                results.extend(provider_results)
+        if not successful_providers:
+            raise FoodProvidersUnavailable("All food database providers failed.")
         return self._deduplicate_by_barcode(results)
 
     def search_by_barcode(self, barcode: str) -> FoodItemPer100g | None:
+        successful_providers = 0
         for provider in self.providers:
             try:
                 item = provider.search_by_barcode(barcode)
             except (requests.RequestException, ValueError) as exc:
-                LOGGER.warning("%s barcode search failed: %s", provider.source, exc)
-                continue
-            if item is not None:
-                return item
+                _log_provider_failure(provider, "barcode", exc)
+            else:
+                successful_providers += 1
+                if item is not None:
+                    return item
+        if not successful_providers:
+            raise FoodProvidersUnavailable("All food database providers failed.")
         return None
 
     @staticmethod
@@ -219,3 +232,46 @@ def _has_required_nutrients(nutrients: dict[str, Any]) -> bool:
             "fat_100g",
         )
     )
+
+
+def _get(
+    url: str,
+    *,
+    params: dict[str, str | int],
+    headers: dict[str, str] | None = None,
+) -> requests.Response:
+    response = requests.get(
+        url,
+        params=params,
+        headers=headers,
+        timeout=REQUEST_TIMEOUT_SECONDS,
+    )
+    if response.status_code in TRANSIENT_STATUS_CODES:
+        time.sleep(TRANSIENT_RETRY_DELAY_SECONDS)
+        response = requests.get(
+            url,
+            params=params,
+            headers=headers,
+            timeout=REQUEST_TIMEOUT_SECONDS,
+        )
+    response.raise_for_status()
+    return response
+
+
+def _log_provider_failure(
+    provider: FoodDatabaseProvider,
+    operation: str,
+    error: requests.RequestException | ValueError,
+) -> None:
+    status_code = getattr(getattr(error, "response", None), "status_code", None)
+    if (
+        isinstance(provider, USDAFoodDataProvider)
+        and provider.api_key == "DEMO_KEY"
+        and status_code == 429
+    ):
+        reason = "HTTP 429; configure USDA_API_KEY to avoid DEMO_KEY rate limits"
+    elif status_code is not None:
+        reason = f"HTTP {status_code}"
+    else:
+        reason = type(error).__name__
+    LOGGER.warning("%s %s search failed (%s)", provider.source, operation, reason)
