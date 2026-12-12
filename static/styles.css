@@ -31,6 +31,13 @@ a {
     background: #fff;
 }
 
+.main-nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.75rem;
+}
+
 .brand {
     margin: 0;
     font-size: 1rem;
