@@ -29,7 +29,7 @@
 
     <main class="dashboard-main">
         <header>
-            <p class="eyebrow">Nutriiiiční přehled</p>
+            <p class="eyebrow">Nutriční přehled</p>
             <h2>Denní přehled</h2>
             <p class="intro">
                 Na jednom místě najdete svůj energetický příjem, výdej i přehled makroživin.
@@ -42,7 +42,7 @@
                 id="energeticka-bilance"
                 aria-labelledby="energy-heading"
             >
-                <h3 id="energy-heading">ENERGETIiiCKÁ BILANCE</h3>
+                <h3 id="energy-heading">ENERGETICKÁ BILANCE</h3>
                 <p class="metric">
                     <span>Příjem z jídla</span>
                     <strong><span id="prijem">0</span> kcal</strong>
@@ -65,18 +65,19 @@
                 <h3 id="macros-heading">MAKROŽIVINY</h3>
                 <ul class="macros-list">
                     <li>
-                        <span>Bíílkoviny</span>
-                        <strong>0 / 150 g</strong>
+                        <span>Bílkoviny</span>
+                        <strong><span id="protein-total">0</span> / 150 g</strong>
                     </li>
                     <li>
                         <span>Sacharidy</span>
-                        <strong>0 / 220 g</strong>
+                        <strong><span id="carbs-total">0</span> / 220 g</strong>
                     </li>
                     <li>
                         <span>Tuky</span>
-                        <strong>0 / 70 g</strong>
+                        <strong><span id="fat-total">0</span> / 70 g</strong>
                     </li>
                 </ul>
+                <p id="daily-summary-error" class="activity-message notice-error" role="status" hidden></p>
             </section>
 
             <section
@@ -97,6 +98,46 @@
     </main>
     <script>
         const activityList = document.querySelector("#recent-activities");
+        const dailySummaryError = document.querySelector("#daily-summary-error");
+
+        function formatAmount(value) {
+            return Number(value).toLocaleString("cs-CZ", {
+                maximumFractionDigits: 1,
+            });
+        }
+
+        function getLocalDate() {
+            const today = new Date();
+            return [
+                today.getFullYear(),
+                String(today.getMonth() + 1).padStart(2, "0"),
+                String(today.getDate()).padStart(2, "0"),
+            ].join("-");
+        }
+
+        async function loadDailySummary() {
+            try {
+                const response = await fetch(
+                    `/api/food/daily-summary?date=${encodeURIComponent(getLocalDate())}`
+                );
+                if (!response.ok) {
+                    throw new Error(`Chyba serveru (${response.status})`);
+                }
+
+                const summary = await response.json();
+                document.querySelector("#prijem").textContent = formatAmount(summary.calories_kcal);
+                document.querySelector("#vydej").textContent = formatAmount(summary.calories_burned_kcal);
+                document.querySelector("#bilance").textContent = formatAmount(summary.net_calories_kcal);
+                document.querySelector("#protein-total").textContent = formatAmount(summary.protein_g);
+                document.querySelector("#carbs-total").textContent = formatAmount(summary.carbs_g);
+                document.querySelector("#fat-total").textContent = formatAmount(summary.fat_g);
+                dailySummaryError.hidden = true;
+            } catch (error) {
+                dailySummaryError.textContent =
+                    `Denní souhrn se nepodařilo načíst: ${error.message}`;
+                dailySummaryError.hidden = false;
+            }
+        }
 
         function formatDuration(seconds) {
             const totalMinutes = Math.floor(seconds / 60);
@@ -152,6 +193,7 @@
             }
         }
 
+        loadDailySummary();
         loadRecentActivities();
     </script>
 </body>

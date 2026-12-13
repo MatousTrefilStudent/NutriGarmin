@@ -62,3 +62,13 @@ class FoodLogResponse(BaseModel):
     carbs_g: float
     fat_g: float
     source: str
+
+
+class FoodDailySummary(BaseModel):
+    date: date
+    calories_kcal: float
+    protein_g: float
+    carbs_g: float
+    fat_g: float
+    calories_burned_kcal: float
+    net_calories_kcal: float

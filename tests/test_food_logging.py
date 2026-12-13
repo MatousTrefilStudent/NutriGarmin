@@ -14,6 +14,7 @@ from adapters.food_providers import (
     OpenFoodFactsProvider,
 )
 from db import models
+from routers.food_input import get_food_daily_summary
 from schemas.food_input import FoodItemPer100g
 from services.unified_food_service import UnifiedFoodInput, log_unified_food
 
@@ -180,6 +181,96 @@ def test_log_unified_food_scales_portion_and_updates_daily_summary():
         )
         assert next_day_summary.calories_burned == 250
         assert next_day_summary.calories_net_balance == -158.5
+    finally:
+        db.close()
+        models.Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_food_daily_summary_aggregates_only_requested_users_day():
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    models.Base.metadata.create_all(bind=engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False)
+    db = session_factory()
+    try:
+        db.add_all(
+            [
+                models.FoodEntry(
+                    user_id=1,
+                    date="2026-12-13",
+                    food_name="Ovesná kaše",
+                    grams_of_food=200,
+                    calories_consumed=250,
+                    grams_of_protein=10,
+                    grams_of_carbs=40,
+                    grams_of_fat=5,
+                ),
+                models.FoodEntry(
+                    user_id=1,
+                    date="2026-12-13",
+                    food_name="Jogurt",
+                    grams_of_food=100,
+                    calories_consumed=80,
+                    grams_of_protein=5,
+                    grams_of_carbs=7,
+                    grams_of_fat=3,
+                ),
+                models.FoodEntry(
+                    user_id=1,
+                    date="2026-12-12",
+                    food_name="Včerejší jídlo",
+                    grams_of_food=100,
+                    calories_consumed=500,
+                    grams_of_protein=20,
+                    grams_of_carbs=50,
+                    grams_of_fat=20,
+                ),
+                models.FoodEntry(
+                    user_id=2,
+                    date="2026-12-13",
+                    food_name="Jídlo jiného uživatele",
+                    grams_of_food=100,
+                    calories_consumed=900,
+                    grams_of_protein=90,
+                    grams_of_carbs=90,
+                    grams_of_fat=90,
+                ),
+                models.ActivityRecord(
+                    user_id=1,
+                    date="2026-12-13",
+                    activity_type="Běh",
+                    seconds_of_duration=1800,
+                    calories_burned=300,
+                ),
+                models.ActivityRecord(
+                    user_id=1,
+                    date="2026-12-12",
+                    activity_type="Včerejší běh",
+                    seconds_of_duration=1800,
+                    calories_burned=200,
+                ),
+            ]
+        )
+        db.commit()
+
+        summary = get_food_daily_summary(date(2026, 12, 13), db)
+
+        assert summary.calories_kcal == 330
+        assert summary.protein_g == 15
+        assert summary.carbs_g == 47
+        assert summary.fat_g == 8
+        assert summary.calories_burned_kcal == 300
+        assert summary.net_calories_kcal == 30
+
+        empty_summary = get_food_daily_summary(date(2026, 12, 14), db)
+        assert empty_summary.calories_kcal == 0
+        assert empty_summary.protein_g == 0
+        assert empty_summary.calories_burned_kcal == 0
+        assert empty_summary.net_calories_kcal == 0
     finally:
         db.close()
         models.Base.metadata.drop_all(bind=engine)
