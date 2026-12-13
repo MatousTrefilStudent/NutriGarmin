@@ -8,7 +8,9 @@ from data_input.adapters import manual_input
 from main import app
 
 
-def test_manual_activity_returns_input_and_saves_it(monkeypatch):
+def test_manual_activity_returns_input_and_saves_it(
+    monkeypatch, auth_db_session, authenticated_test_user
+):
     activity = manual_input.ManualActivityInput(
         date=date(2026, 10, 18),
         activity_type="Running",
@@ -17,8 +19,8 @@ def test_manual_activity_returns_input_and_saves_it(monkeypatch):
     )
     saved_activities = []
 
-    def save_activity(saved_activity):
-        saved_activities.append(saved_activity)
+    def save_activity(saved_activity, db_session, user_id, garmin_activity_id=None):
+        saved_activities.append((saved_activity, user_id))
 
     monkeypatch.setattr(
         manual_input.unified_activity_service,
@@ -26,14 +28,20 @@ def test_manual_activity_returns_input_and_saves_it(monkeypatch):
         save_activity,
     )
 
-    response = manual_input.add_manual_activity(activity)
+    response = manual_input.add_manual_activity(
+        activity,
+        db=auth_db_session,
+        current_user=authenticated_test_user,
+    )
 
     assert response["message"] == "Manual activity added successfully"
     assert response["data"] == activity.model_dump()
-    assert saved_activities == [activity]
+    assert saved_activities == [(activity, authenticated_test_user.id)]
 
 
-def test_manual_activity_uses_service_and_prints_debug_message(capsys, monkeypatch):
+def test_manual_activity_uses_scoped_crud_service(
+    monkeypatch, auth_db_session, authenticated_test_user
+):
     activity = manual_input.ManualActivityInput(
         date=date(2026, 10, 18),
         activity_type="Running",
@@ -42,36 +50,24 @@ def test_manual_activity_uses_service_and_prints_debug_message(capsys, monkeypat
     )
     saved_records = []
 
-    class FakeSession:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, exc_type, exc_value, traceback):
-            return False
-
     def save_activity_record(db, activity, user_id):
         saved_records.append((db, activity, user_id))
 
-    monkeypatch.setattr(manual_input.unified_activity_service, "SessionLocal", FakeSession)
     monkeypatch.setattr(
         manual_input.unified_activity_service.crud,
         "create_activity_record",
         save_activity_record,
     )
 
-    manual_input.add_manual_activity(activity)
-
-    captured = capsys.readouterr()
-    assert captured.out.strip() == (
-        "DEBUG: Saving activity to DB: "
-        "{'date': datetime.date(2026, 10, 18), 'activity_type': 'Running', "
-        "'seconds_of_duration': 1800, 'calories_burned': 300.0, "
-        "'beats_per_minute_average': None}"
+    manual_input.add_manual_activity(
+        activity,
+        db=auth_db_session,
+        current_user=authenticated_test_user,
     )
-    assert captured.err == ""
+    assert saved_records[0][0] is auth_db_session
     assert saved_records[0][1].calories_burned == 300
     assert saved_records[0][1].date == "2026-10-18"
-    assert saved_records[0][2] == 1
+    assert saved_records[0][2] == authenticated_test_user.id
 
 
 def test_manual_activity_rejects_invalid_date():
@@ -95,7 +91,7 @@ def test_activities_page_has_manual_activity_form():
     html = (project_root / "static" / "activities.html").read_text(encoding="utf-8")
 
     assert 'id="manual-activity-form"' in html
-    assert 'fetch("/api/activity/manual"' in html
+    assert 'authFetch("/api/activity/manual"' in html
     assert 'name="seconds_of_duration"' in html
 
 

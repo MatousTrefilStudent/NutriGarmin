@@ -1,11 +1,8 @@
 from datetime import date as Date
-from typing import Optional
-
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from db import crud, models, schemas
-from db.database import SessionLocal
 
 # ==========================================
 # 1. UNIFIED DATA MODEL
@@ -38,7 +35,7 @@ class UnifiedActivityData(BaseModel):
         description="Total calories burned",
         json_schema_extra={"example": 300.0},
     )
-    beats_per_minute_average: Optional[int] = Field(
+    beats_per_minute_average: int | None = Field(
         None,
         ge=0,
         description="Average heart rate during activity",
@@ -52,7 +49,8 @@ class UnifiedActivityData(BaseModel):
 
 def save_activity_to_db(
     activity_data: UnifiedActivityData,
-    db_session: Optional[Session] = None,
+    db_session: Session,
+    user_id: int,
     garmin_activity_id: int | None = None,
 ) -> models.ActivityRecord | None:
     """
@@ -66,8 +64,6 @@ def save_activity_to_db(
         The persisted activity record.
     """
 
-    print(f"DEBUG: Saving activity to DB: {activity_data.model_dump()}")
-
     activity = schemas.ActivityCreate(
         date=activity_data.date.isoformat(),
         activity_type=activity_data.activity_type,
@@ -76,8 +72,8 @@ def save_activity_to_db(
         beats_per_minute_average=activity_data.beats_per_minute_average,
         garmin_activity_id=garmin_activity_id,
     )
-    if db_session is not None:
-        return crud.create_activity_record(db=db_session, activity=activity, user_id=1)
-
-    with SessionLocal() as session:
-        return crud.create_activity_record(db=session, activity=activity, user_id=1)
+    return crud.create_activity_record(
+        db=db_session,
+        activity=activity,
+        user_id=user_id,
+    )

@@ -23,60 +23,60 @@ class UnifiedActivityInput(BaseModel):
 def log_unified_activity(
     db: Session,
     item: UnifiedActivityInput,
-    user_id: int = 1,
+    user_id: int,
 ) -> models.ActivityRecord:
     activity_date = item.date.isoformat()
 
-    with db.begin():
-        activity = models.ActivityRecord(
+    activity = models.ActivityRecord(
+        user_id=user_id,
+        garmin_activity_id=None,
+        date=activity_date,
+        activity_type=item.activity_type,
+        seconds_of_duration=item.seconds_of_duration,
+        calories_burned=item.calories_burned,
+        beats_per_minute_average=item.beats_per_minute_average,
+    )
+    db.add(activity)
+    db.flush()
+    total_intake = (
+        db.query(func.coalesce(func.sum(models.FoodEntry.calories_consumed), 0.0))
+        .filter(
+            models.FoodEntry.user_id == user_id,
+            models.FoodEntry.date == activity_date,
+        )
+        .scalar()
+    )
+    total_burned = (
+        db.query(func.coalesce(func.sum(models.ActivityRecord.calories_burned), 0.0))
+        .filter(
+            models.ActivityRecord.user_id == user_id,
+            models.ActivityRecord.date == activity_date,
+        )
+        .scalar()
+    )
+    summary = (
+        db.query(models.DailySummary)
+        .filter(
+            models.DailySummary.user_id == user_id,
+            models.DailySummary.date == activity_date,
+        )
+        .one_or_none()
+    )
+    if summary is None:
+        summary = models.DailySummary(
             user_id=user_id,
-            garmin_activity_id=None,
             date=activity_date,
-            activity_type=item.activity_type,
-            seconds_of_duration=item.seconds_of_duration,
-            calories_burned=item.calories_burned,
-            beats_per_minute_average=item.beats_per_minute_average,
+            calories_consumed=total_intake,
+            calories_burned=total_burned,
+            calories_net_balance=total_intake - total_burned,
         )
-        db.add(activity)
-        db.flush()
-        total_intake = (
-            db.query(func.coalesce(func.sum(models.FoodEntry.calories_consumed), 0.0))
-            .filter(
-                models.FoodEntry.user_id == user_id,
-                models.FoodEntry.date == activity_date,
-            )
-            .scalar()
+        db.add(summary)
+    else:
+        summary.calories_burned = total_burned
+        summary.calories_net_balance = (
+            (summary.calories_consumed or 0.0) - total_burned
         )
-        total_burned = (
-            db.query(func.coalesce(func.sum(models.ActivityRecord.calories_burned), 0.0))
-            .filter(
-                models.ActivityRecord.user_id == user_id,
-                models.ActivityRecord.date == activity_date,
-            )
-            .scalar()
-        )
-        summary = (
-            db.query(models.DailySummary)
-            .filter(
-                models.DailySummary.user_id == user_id,
-                models.DailySummary.date == activity_date,
-            )
-            .one_or_none()
-        )
-        if summary is None:
-            summary = models.DailySummary(
-                user_id=user_id,
-                date=activity_date,
-                calories_consumed=total_intake,
-                calories_burned=total_burned,
-                calories_net_balance=total_intake - total_burned,
-            )
-            db.add(summary)
-        else:
-            summary.calories_burned = total_burned
-            summary.calories_net_balance = (
-                (summary.calories_consumed or 0.0) - total_burned
-            )
 
+    db.commit()
     db.refresh(activity)
     return activity

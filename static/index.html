@@ -10,6 +10,7 @@
     >
     <title>Denní přehled | NutriConnect</title>
     <link rel="stylesheet" href="/static/styles.css">
+    <script src="/static/js/auth.js"></script>
 </head>
 <body>
     <header class="topbar">
@@ -133,7 +134,7 @@
 
         async function loadDailySummary() {
             try {
-                const response = await fetch(
+                const response = await window.authFetch(
                     `/api/food/daily-summary?date=${encodeURIComponent(getLocalDate())}`
                 );
                 if (!response.ok) {
@@ -175,7 +176,7 @@
 
         async function loadRecentActivities() {
             try {
-                const response = await fetch("/api/activities?limit=5");
+                const response = await window.authFetch("/api/activities?limit=5");
                 if (!response.ok) {
                     throw new Error(`Chyba serveru (${response.status})`);
                 }
@@ -218,7 +219,7 @@
 
         async function loadRecentFoods() {
             try {
-                const response = await fetch("/api/food/recent?limit=5");
+                const response = await window.authFetch("/api/food/recent?limit=5");
                 if (!response.ok) {
                     throw new Error(`Chyba serveru (${response.status})`);
                 }

@@ -42,7 +42,7 @@
   async function requestJson(url, options = {}) {
     let response;
     try {
-      response = await fetch(url, {
+      response = await window.authFetch(url, {
         ...options,
         headers: { "Content-Type": "application/json", ...(options.headers || {}) },
       });

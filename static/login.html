@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f4f7f5">
+    <title>Přihlášení | NutriGarmin</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="/static/js/auth.js"></script>
+</head>
+<body>
+    <header class="topbar">
+        <p class="brand">NUTRIGARMIN</p>
+        <a class="back-link" href="/register">Vytvořit účet</a>
+    </header>
+    <main>
+        <p class="eyebrow">NutriGarmin</p>
+        <h2>Přihlášení</h2>
+        <p class="intro">Přihlaste se a zobrazte své záznamy.</p>
+        <section class="card">
+            <form id="login-form">
+                <div class="field">
+                    <label for="identifier">E-mail nebo uživatelské jméno</label>
+                    <input id="identifier" name="identifier" autocomplete="username" required>
+                </div>
+                <div class="field">
+                    <label for="password">Heslo</label>
+                    <input id="password" name="password" type="password" autocomplete="current-password" required>
+                </div>
+                <button class="submit-button" type="submit">Přihlásit se</button>
+                <p class="notice notice-error" id="login-status" role="status" hidden></p>
+            </form>
+        </section>
+    </main>
+    <script>
+        const form = document.querySelector("#login-form");
+        const status = document.querySelector("#login-status");
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            status.hidden = true;
+            const payload = Object.fromEntries(new FormData(form).entries());
+            try {
+                const response = await fetch("/api/auth/login", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload),
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.detail || "Přihlášení se nezdařilo.");
+                }
+                window.NutriGarminAuth.saveToken(data.access_token, data.role);
+                window.NutriGarminAuth.redirectForRole(data.role);
+            } catch (error) {
+                status.textContent = error.message;
+                status.hidden = false;
+            }
+        });
+    </script>
+</body>
+</html>

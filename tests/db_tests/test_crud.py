@@ -64,8 +64,8 @@ def sample_activity_create():
 
 
 def test_create_food_entry_default_user(db_session, sample_food_create):
-    """Verify create_food_entry stores record with default user_id=1 and returns refreshed model."""
-    created = create_food_entry(db=db_session, food=sample_food_create)
+    """Verify create_food_entry stores the explicitly scoped record."""
+    created = create_food_entry(db=db_session, food=sample_food_create, user_id=1)
 
     assert isinstance(created, FoodEntry)
     assert created.id is not None
@@ -86,7 +86,7 @@ def test_create_food_entry_default_user(db_session, sample_food_create):
 
 def test_create_activity_record_default_user(db_session, sample_activity_create):
     """Verify create_activity_record persists and returns the activity."""
-    created = create_activity_record(db_session, sample_activity_create)
+    created = create_activity_record(db_session, sample_activity_create, user_id=1)
 
     assert isinstance(created, ActivityRecord)
     assert created.id is not None
@@ -109,12 +109,15 @@ def test_create_activity_record_skips_duplicate_garmin_id(
         update={"garmin_activity_id": 987654321}
     )
 
-    created = create_activity_record(db_session, activity)
-    duplicate = create_activity_record(db_session, activity)
+    created = create_activity_record(db_session, activity, user_id=1)
+    duplicate = create_activity_record(db_session, activity, user_id=1)
 
     assert created.garmin_activity_id == 987654321
     assert duplicate is None
     assert db_session.query(ActivityRecord).count() == 1
+    other_user_activity = create_activity_record(db_session, activity, user_id=2)
+    assert other_user_activity is not None
+    assert other_user_activity.user_id == 2
 
 
 def test_unified_activity_service_persists_canonical_calorie_name(db_session):
@@ -125,7 +128,7 @@ def test_unified_activity_service_persists_canonical_calorie_name(db_session):
         calories_burned=250.0,
     )
 
-    created = save_activity_to_db(activity, db_session)
+    created = save_activity_to_db(activity, db_session, user_id=1)
 
     assert created.calories_burned == 250.0
     persisted = db_session.query(ActivityRecord).filter_by(id=created.id).one()
@@ -208,7 +211,7 @@ def test_get_activity_records_orders_newest_first_and_applies_limit(db_session):
         ),
     ]
     records = [
-        create_activity_record(db_session, activity)
+        create_activity_record(db_session, activity, user_id=1)
         for activity in activities
     ]
     create_activity_record(
@@ -222,16 +225,16 @@ def test_get_activity_records_orders_newest_first_and_applies_limit(db_session):
         user_id=2,
     )
 
-    assert [record.activity_type for record in get_activity_records(db_session)] == [
+    assert [record.activity_type for record in get_activity_records(db_session, user_id=1)] == [
         "later today",
         "earlier today",
         "older",
     ]
     assert [
         record.activity_type
-        for record in get_activity_records(db_session, limit=2)
+        for record in get_activity_records(db_session, user_id=1, limit=2)
     ] == ["later today", "earlier today"]
-    assert get_activity_record(db_session, records[0].id) == records[0]
+    assert get_activity_record(db_session, records[0].id, user_id=1) == records[0]
     assert get_activity_record(db_session, records[0].id, user_id=2) is None
 
 

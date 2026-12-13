@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#f4f7f5">
     <title>Synchronizace Garmin | NutriConnect</title>
     <link rel="stylesheet" href="/static/styles.css">
+    <script src="/static/js/auth.js"></script>
 </head>
 <body>
     <header class="topbar">
@@ -91,7 +92,7 @@
             status.hidden = false;
 
             try {
-                const response = await fetch("/api/garmin/sync", {
+                const response = await window.authFetch("/api/garmin/sync", {
                     method: "POST",
                     headers: {"Content-Type": "application/json"},
                     body: JSON.stringify({

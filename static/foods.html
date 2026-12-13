@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#f4f7f5">
     <title>Jídla | NutriConnect</title>
     <link rel="stylesheet" href="/static/styles.css">
+    <script src="/static/js/auth.js"></script>
 </head>
 <body>
     <header class="topbar">
@@ -57,7 +58,7 @@
 
         async function loadFoods() {
             try {
-                const response = await fetch("/api/food/entries");
+                const response = await window.authFetch("/api/food/entries");
                 if (!response.ok) {
                     throw new Error(`Chyba serveru (${response.status})`);
                 }

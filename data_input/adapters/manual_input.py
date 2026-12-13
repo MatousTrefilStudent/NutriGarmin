@@ -1,9 +1,15 @@
 from datetime import date
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from db import models
+from db.database import get_db
 from db.schemas import FoodBase
+from security import get_current_user
 
 from data_input import unified_activity_service
+from services.daily_summary import refresh_daily_summary
 
 # ==========================================
 # ROUTER CONFIGURATION
@@ -19,6 +25,7 @@ router = APIRouter(prefix="/api/manual", tags=["Manual Input"])
 class ManualActivityInput(unified_activity_service.UnifiedActivityData):
     pass
 
+
 class ManualFoodInput(FoodBase):
     date: date
 
@@ -28,31 +35,27 @@ class ManualFoodInput(FoodBase):
 # ==========================================
 
 @router.post("/activity")
-def add_manual_activity(activity: ManualActivityInput):
+def add_manual_activity(
+    activity: ManualActivityInput,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> dict[str, object]:
     """
     Endpoint to add a manual activity entry.
     Backup in case the Garmin API is unavailable. Accepts a JSON payload with activity details.
     """
-    unified_activity_service.save_activity_to_db(activity)
+    saved_activity = unified_activity_service.save_activity_to_db(
+        activity,
+        db_session=db,
+        user_id=current_user.id,
+    )
+    if saved_activity is not None:
+        refresh_daily_summary(
+            db, saved_activity.date, user_id=current_user.id
+        )
+        db.commit()
 
-    # Here you would typically process the input and save it to a database or another service.
-    # For demonstration, we will just return the received data.
-    return {"message": "Manual activity added successfully", "data": activity.model_dump()}
-
-
-def main():
-    """Save five example manual activities to the database."""
-    activities = [
-        ManualActivityInput(date=date.today(), activity_type="Walking", seconds_of_duration=1800, calories_burned=150),
-        ManualActivityInput(date=date.today(), activity_type="Running", seconds_of_duration=1500, calories_burned=280),
-        ManualActivityInput(date=date.today(), activity_type="Cycling", seconds_of_duration=2700, calories_burned=350),
-        ManualActivityInput(date=date.today(), activity_type="Swimming", seconds_of_duration=2400, calories_burned=300),
-        ManualActivityInput(date=date.today(), activity_type="Strength training", seconds_of_duration=2100, calories_burned=220),
-    ]
-
-    for activity in activities:
-        unified_activity_service.save_activity_to_db(activity)
-
-
-if __name__ == "__main__":
-    main()
+    return {
+        "message": "Manual activity added successfully",
+        "data": activity.model_dump(),
+    }

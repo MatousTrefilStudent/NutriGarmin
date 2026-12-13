@@ -1,6 +1,5 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
-from threading import Timer
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse, RedirectResponse
@@ -8,15 +7,15 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
-from data_input.adapters import manual_input
-from data_input.adapters.garmin_sync import router as garmin_sync_router
 from data_input.adapters.manual_input import router as manual_input_router
-from db import crud, schemas
+from db import crud, models, schemas
 
 from db.database import get_db, init_db
-from routers.activity_input import router as activity_input_router
+from routers.activity_input import garmin_router, router as activity_input_router
+from routers.auth import router as auth_router
 from routers.food_input import router as food_input_router
 from schemas.activity_input import ManualActivityInput
+from security import get_current_user
 from services.daily_summary import refresh_daily_summary
 
 
@@ -32,8 +31,9 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="NutriGarmin API", lifespan=lifespan)
+app.include_router(auth_router)
 app.include_router(manual_input_router)
-app.include_router(garmin_sync_router)
+app.include_router(garmin_router)
 app.include_router(activity_input_router)
 app.include_router(food_input_router)
 
@@ -61,6 +61,16 @@ def read_root():
 @app.get("/synchronize", response_class=FileResponse)
 def read_synchronize():
     return FileResponse(STATIC_DIR / "synchronize.html")
+
+
+@app.get("/login", response_class=FileResponse)
+def read_login_page():
+    return FileResponse(STATIC_DIR / "login.html")
+
+
+@app.get("/register", response_class=FileResponse)
+def read_register_page():
+    return FileResponse(STATIC_DIR / "register.html")
 
 
 @app.get("/synchronize/login", response_class=FileResponse)
@@ -106,13 +116,18 @@ def read_activity_page(activity_id: int):
 def read_activities(
     limit: int | None = Query(default=None, ge=1),
     db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ):
-    return crud.get_activity_records(db, limit=limit)
+    return crud.get_activity_records(db, user_id=current_user.id, limit=limit)
 
 
 @app.get("/api/activities/{activity_id}", response_model=schemas.ActivityResponse)
-def read_activity(activity_id: int, db: Session = Depends(get_db)):
-    activity = crud.get_activity_record(db, activity_id)
+def read_activity(
+    activity_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    activity = crud.get_activity_record(db, activity_id, user_id=current_user.id)
     if activity is None:
         raise HTTPException(status_code=404, detail="Activity not found")
     return activity
@@ -123,8 +138,9 @@ def update_activity(
     activity_id: int,
     payload: ManualActivityInput,
     db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ):
-    activity = crud.get_activity_record(db, activity_id)
+    activity = crud.get_activity_record(db, activity_id, user_id=current_user.id)
     if activity is None:
         raise HTTPException(status_code=404, detail="Activity not found")
 
@@ -137,12 +153,12 @@ def update_activity(
     db.flush()
 
     if previous_date == activity.date:
-        refresh_daily_summary(db, activity.date, user_id=1)
+        refresh_daily_summary(db, activity.date, user_id=current_user.id)
     else:
         refresh_daily_summary(
-            db, previous_date, user_id=1, create_if_missing=False
+            db, previous_date, user_id=current_user.id, create_if_missing=False
         )
-        refresh_daily_summary(db, activity.date, user_id=1)
+        refresh_daily_summary(db, activity.date, user_id=current_user.id)
 
     db.commit()
     db.refresh(activity)
@@ -150,8 +166,12 @@ def update_activity(
 
 
 @app.delete("/api/activities/{activity_id}", status_code=204)
-def delete_activity(activity_id: int, db: Session = Depends(get_db)):
-    activity = crud.get_activity_record(db, activity_id)
+def delete_activity(
+    activity_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    activity = crud.get_activity_record(db, activity_id, user_id=current_user.id)
     if activity is None:
         raise HTTPException(status_code=404, detail="Activity not found")
 
@@ -159,7 +179,7 @@ def delete_activity(activity_id: int, db: Session = Depends(get_db)):
     db.delete(activity)
     db.flush()
     refresh_daily_summary(
-        db, activity_date, user_id=1, create_if_missing=False
+        db, activity_date, user_id=current_user.id, create_if_missing=False
     )
     db.commit()
     return Response(status_code=204)

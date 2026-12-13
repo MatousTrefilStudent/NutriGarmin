@@ -10,6 +10,7 @@ from adapters.food_providers import (
 )
 from db import models
 from db.database import get_db
+from security import get_current_user
 from schemas.food_input import (
     FoodDailySummary,
     FoodEntryResponse,
@@ -59,6 +60,7 @@ def search_food_by_barcode(barcode: str):
 def get_food_daily_summary(
     summary_date: date = Query(default_factory=date.today, alias="date"),
     db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ):
     date_str = summary_date.isoformat()
     food_totals = (
@@ -69,7 +71,7 @@ def get_food_daily_summary(
             func.coalesce(func.sum(models.FoodEntry.grams_of_fat), 0.0),
         )
         .filter(
-            models.FoodEntry.user_id == 1,
+            models.FoodEntry.user_id == current_user.id,
             models.FoodEntry.date == date_str,
         )
         .one()
@@ -79,7 +81,7 @@ def get_food_daily_summary(
             func.coalesce(func.sum(models.ActivityRecord.calories_burned), 0.0)
         )
         .filter(
-            models.ActivityRecord.user_id == 1,
+            models.ActivityRecord.user_id == current_user.id,
             models.ActivityRecord.date == date_str,
         )
         .scalar()
@@ -100,10 +102,11 @@ def get_food_daily_summary(
 def get_recent_food_entries(
     limit: int = Query(default=5, ge=1, le=20),
     db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ):
     entries = (
         db.query(models.FoodEntry)
-        .filter(models.FoodEntry.user_id == 1)
+        .filter(models.FoodEntry.user_id == current_user.id)
         .order_by(models.FoodEntry.date.desc(), models.FoodEntry.id.desc())
         .limit(limit)
         .all()
@@ -121,10 +124,13 @@ def get_recent_food_entries(
 
 
 @router.get("/entries", response_model=list[FoodEntryResponse])
-def get_food_entries(db: Session = Depends(get_db)):
+def get_food_entries(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     entries = (
         db.query(models.FoodEntry)
-        .filter(models.FoodEntry.user_id == 1)
+        .filter(models.FoodEntry.user_id == current_user.id)
         .order_by(models.FoodEntry.date.desc(), models.FoodEntry.id.desc())
         .all()
     )
@@ -132,11 +138,15 @@ def get_food_entries(db: Session = Depends(get_db)):
 
 
 @router.get("/entries/{entry_id}", response_model=FoodEntryResponse)
-def get_food_entry(entry_id: int, db: Session = Depends(get_db)):
+def get_food_entry(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     entry = (
         db.query(models.FoodEntry)
         .filter(
-            models.FoodEntry.user_id == 1,
+            models.FoodEntry.user_id == current_user.id,
             models.FoodEntry.id == entry_id,
         )
         .one_or_none()
@@ -151,11 +161,12 @@ def update_food_entry(
     entry_id: int,
     payload: FoodEntryUpdate,
     db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ):
     entry = (
         db.query(models.FoodEntry)
         .filter(
-            models.FoodEntry.user_id == 1,
+            models.FoodEntry.user_id == current_user.id,
             models.FoodEntry.id == entry_id,
         )
         .one_or_none()
@@ -174,12 +185,12 @@ def update_food_entry(
     db.flush()
 
     if previous_date == entry.date:
-        refresh_daily_summary(db, entry.date, user_id=1)
+        refresh_daily_summary(db, entry.date, user_id=current_user.id)
     else:
         refresh_daily_summary(
-            db, previous_date, user_id=1, create_if_missing=False
+            db, previous_date, user_id=current_user.id, create_if_missing=False
         )
-        refresh_daily_summary(db, entry.date, user_id=1)
+        refresh_daily_summary(db, entry.date, user_id=current_user.id)
 
     db.commit()
     db.refresh(entry)
@@ -187,11 +198,15 @@ def update_food_entry(
 
 
 @router.delete("/entries/{entry_id}", status_code=204)
-def delete_food_entry(entry_id: int, db: Session = Depends(get_db)):
+def delete_food_entry(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     entry = (
         db.query(models.FoodEntry)
         .filter(
-            models.FoodEntry.user_id == 1,
+            models.FoodEntry.user_id == current_user.id,
             models.FoodEntry.id == entry_id,
         )
         .one_or_none()
@@ -203,7 +218,7 @@ def delete_food_entry(entry_id: int, db: Session = Depends(get_db)):
     db.delete(entry)
     db.flush()
     refresh_daily_summary(
-        db, entry_date, user_id=1, create_if_missing=False
+        db, entry_date, user_id=current_user.id, create_if_missing=False
     )
     db.commit()
     return Response(status_code=204)
@@ -213,6 +228,7 @@ def delete_food_entry(entry_id: int, db: Session = Depends(get_db)):
 def log_food_from_database(
     payload: FoodFromDatabaseInput,
     db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ):
     item = UnifiedFoodInput(
         date=payload.date,
@@ -224,13 +240,14 @@ def log_food_from_database(
         carbs_g_100g=payload.carbs_g_100g,
         fat_g_100g=payload.fat_g_100g,
     )
-    return _log_food(db, item)
+    return _log_food(db, item, current_user.id)
 
 
 @router.post("/manual", response_model=FoodLogResponse, status_code=201)
 def log_manual_food(
     payload: ManualFoodInput,
     db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ):
     item = UnifiedFoodInput(
         date=payload.date,
@@ -242,11 +259,11 @@ def log_manual_food(
         carbs_g_100g=payload.carbs_g_100g,
         fat_g_100g=payload.fat_g_100g,
     )
-    return _log_food(db, item)
+    return _log_food(db, item, current_user.id)
 
 
-def _log_food(db: Session, item: UnifiedFoodInput) -> FoodLogResponse:
-    entry = log_unified_food(db, item)
+def _log_food(db: Session, item: UnifiedFoodInput, user_id: int) -> FoodLogResponse:
+    entry = log_unified_food(db, item, user_id=user_id)
     return FoodLogResponse(
         id=entry.id,
         date=item.date,

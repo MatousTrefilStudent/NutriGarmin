@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#f4f7f5">
     <title>Přihlášení Garmin | NutriConnect</title>
     <link rel="stylesheet" href="/static/styles.css">
+    <script src="/static/js/auth.js"></script>
 </head>
 <body>
     <header class="topbar">
@@ -56,8 +57,14 @@
                     </div>
                 </fieldset>
 
+                <div class="field">
+                    <label class="checkbox-label">
+                        <input id="save-credentials" type="checkbox">
+                        Bezpečně uložit Garmin heslo pro automatickou obnovu tokenu
+                    </label>
+                </div>
                 <p class="hint">
-                    Heslo se neukládá. Po úspěšném přihlášení se Garmin token uloží pro další synchronizace.
+                    Garmin token se ukládá odděleně pro váš účet. Heslo se uloží pouze po zaškrtnutí této volby.
                 </p>
                 <button class="submit-button" id="sync-button" type="submit">
                     <span id="button-label">Přihlásit a synchronizovat</span>
@@ -108,22 +115,31 @@
             status.hidden = false;
 
             try {
-                const response = await fetch("/api/garmin/sync", {
+                const connectResponse = await window.authFetch("/api/garmin/connect", {
                     method: "POST",
                     headers: {"Content-Type": "application/json"},
                     body: JSON.stringify({
                         email: email,
                         password: password,
-                        date_start: date_start,
-                        date_end: date_end
+                        save_credentials: document.querySelector("#save-credentials").checked
                     })
                 });
-                const data = await response.json();
+                const connectData = await connectResponse.json();
 
+                if (!connectResponse.ok) {
+                    throw new Error(connectData.detail || `Chyba serveru (${connectResponse.status})`);
+                }
+
+                document.querySelector("#garmin-password").value = "";
+                const response = await window.authFetch("/api/garmin/sync", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({date_start: date_start, date_end: date_end})
+                });
+                const data = await response.json();
                 if (!response.ok) {
                     throw new Error(data.detail || `Chyba serveru (${response.status})`);
                 }
-
                 status.textContent =
                     `Synchronizace byla úspěšná. Do databáze bylo uloženo ${data.count} aktivit.`;
                 status.className = "notice notice-success";

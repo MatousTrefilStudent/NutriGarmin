@@ -9,7 +9,7 @@ except ImportError:
     import models, schemas
 
 
-def create_food_entry(db: Session, food: schemas.FoodCreate, user_id: int = 1):
+def create_food_entry(db: Session, food: schemas.FoodCreate, user_id: int):
     """Inserts a new food entry into zaznam_stravy."""
     db_food = models.FoodEntry(
         user_id=user_id,
@@ -27,7 +27,7 @@ def create_food_entry(db: Session, food: schemas.FoodCreate, user_id: int = 1):
     return db_food
 
 
-def get_food_entries_by_date(db: Session, date_str: str, user_id: int = 1):
+def get_food_entries_by_date(db: Session, date_str: str, user_id: int):
     """Retrieves all food entries for a specific day."""
     return db.query(models.FoodEntry).filter(
         models.FoodEntry.user_id == user_id,
@@ -35,10 +35,11 @@ def get_food_entries_by_date(db: Session, date_str: str, user_id: int = 1):
     ).all()
 
 
-def create_activity_record(db: Session, activity: schemas.ActivityCreate, user_id: int = 1):
+def create_activity_record(db: Session, activity: schemas.ActivityCreate, user_id: int):
     """Inserts a new activity record into zaznam_aktivity."""
     if activity.garmin_activity_id is not None:
         existing_activity = db.query(models.ActivityRecord).filter(
+            models.ActivityRecord.user_id == user_id,
             models.ActivityRecord.garmin_activity_id == activity.garmin_activity_id
         ).first()
         if existing_activity is not None:
@@ -60,6 +61,7 @@ def create_activity_record(db: Session, activity: schemas.ActivityCreate, user_i
         db.rollback()
         if activity.garmin_activity_id is not None:
             existing_activity = db.query(models.ActivityRecord).filter(
+                models.ActivityRecord.user_id == user_id,
                 models.ActivityRecord.garmin_activity_id == activity.garmin_activity_id
             ).first()
             if existing_activity is not None:
@@ -68,7 +70,7 @@ def create_activity_record(db: Session, activity: schemas.ActivityCreate, user_i
     db.refresh(db_activity)
     return db_activity
 
-def get_activity_records_by_date(db: Session, date_str: str, user_id: int = 1):
+def get_activity_records_by_date(db: Session, date_str: str, user_id: int):
     """Retrieves all activity records for a specific day."""
     return db.query(models.ActivityRecord).filter(
         models.ActivityRecord.user_id == user_id,
@@ -76,7 +78,7 @@ def get_activity_records_by_date(db: Session, date_str: str, user_id: int = 1):
     ).all()
 
 
-def get_activity_records(db: Session, user_id: int = 1, limit: int | None = None):
+def get_activity_records(db: Session, user_id: int, limit: int | None = None):
     """Retrieves a user's activities from newest to oldest."""
     query = db.query(models.ActivityRecord).filter(
         models.ActivityRecord.user_id == user_id
@@ -89,34 +91,9 @@ def get_activity_records(db: Session, user_id: int = 1, limit: int | None = None
     return query.all()
 
 
-def get_activity_record(db: Session, activity_id: int, user_id: int = 1):
+def get_activity_record(db: Session, activity_id: int, user_id: int):
     """Retrieves a user's activity by its ID."""
     return db.query(models.ActivityRecord).filter(
         models.ActivityRecord.user_id == user_id,
         models.ActivityRecord.id == activity_id
     ).first()
-
-
-if __name__=="__main__":
-    try:
-        from db.database import SessionLocal, engine
-    except ImportError:
-        from database import SessionLocal, engine
-    models.Base.metadata.create_all(bind=engine)
-    db = SessionLocal()
-
-    # Example usage
-    new_food = schemas.FoodCreate(
-        date="2026-10-17",
-        food_name="Apple",
-        grams_of_food=150,
-        calories_consumed=80,
-        grams_of_protein=0.3,
-        grams_of_carbs=21,
-        grams_of_fat=0.2
-    )
-    create_food_entry(db, new_food)
-
-    entries = get_food_entries_by_date(db, "2026-10-17")
-    for entry in entries:
-        print(entry.food_name, entry.calories_consumed)

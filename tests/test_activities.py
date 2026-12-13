@@ -9,7 +9,7 @@ from main import app, delete_activity, read_activities, read_activity, update_ac
 from schemas.activity_input import ManualActivityInput
 
 
-def test_activity_read_endpoints_return_sorted_list_and_detail():
+def test_activity_read_endpoints_return_sorted_list_and_detail(authenticated_test_user):
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},
@@ -39,9 +39,15 @@ def test_activity_read_endpoints_return_sorted_list_and_detail():
             )
         session.commit()
 
-        recent = read_activities(limit=5, db=session)
-        all_activities = read_activities(limit=None, db=session)
-        activity = read_activity(recent[0].id, db=session)
+        recent = read_activities(
+            limit=5, db=session, current_user=authenticated_test_user
+        )
+        all_activities = read_activities(
+            limit=None, db=session, current_user=authenticated_test_user
+        )
+        activity = read_activity(
+            recent[0].id, db=session, current_user=authenticated_test_user
+        )
 
         assert [item.activity_type for item in recent] == [
             "newest last",
@@ -58,7 +64,9 @@ def test_activity_read_endpoints_return_sorted_list_and_detail():
     assert "/api/activities/{activity_id}" in app.openapi()["paths"]
 
 
-def test_activity_detail_endpoint_returns_not_found_for_unknown_activity():
+def test_activity_detail_endpoint_returns_not_found_for_unknown_activity(
+    authenticated_test_user,
+):
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},
@@ -68,11 +76,13 @@ def test_activity_detail_endpoint_returns_not_found_for_unknown_activity():
     session_factory = sessionmaker(bind=engine)
     with session_factory() as session:
         with pytest.raises(HTTPException) as error:
-            read_activity(999, db=session)
+            read_activity(999, db=session, current_user=authenticated_test_user)
         assert error.value.status_code == 404
 
 
-def test_activity_update_and_delete_recalculate_daily_summaries():
+def test_activity_update_and_delete_recalculate_daily_summaries(
+    authenticated_test_user,
+):
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},
@@ -128,6 +138,7 @@ def test_activity_update_and_delete_recalculate_daily_summaries():
                 beats_per_minute_average=140,
             ),
             session,
+            current_user=authenticated_test_user,
         )
         assert updated.activity_type == "Cyklistika"
         assert updated.seconds_of_duration == 3600
@@ -147,11 +158,15 @@ def test_activity_update_and_delete_recalculate_daily_summaries():
         assert new_summary.calories_burned == 450
         assert new_summary.calories_net_balance == -350
 
-        response = delete_activity(activity_id, session)
+        response = delete_activity(
+            activity_id, session, current_user=authenticated_test_user
+        )
         assert response.status_code == 204
         session.expire_all()
         with pytest.raises(HTTPException) as error:
-            read_activity(activity_id, session)
+            read_activity(
+                activity_id, session, current_user=authenticated_test_user
+            )
         assert error.value.status_code == 404
         new_summary = session.query(models.DailySummary).filter_by(
             user_id=1, date="2026-10-18"
@@ -160,5 +175,7 @@ def test_activity_update_and_delete_recalculate_daily_summaries():
         assert new_summary.calories_net_balance == 50
 
         with pytest.raises(HTTPException) as error:
-            delete_activity(activity_id, session)
+            delete_activity(
+                activity_id, session, current_user=authenticated_test_user
+            )
         assert error.value.status_code == 404

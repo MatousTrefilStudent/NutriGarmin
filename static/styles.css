@@ -351,6 +351,17 @@ a:focus-visible {
     outline-offset: 3px;
 }
 
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.checkbox-label input {
+    width: auto;
+    min-height: auto;
+}
+
 .date-range {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

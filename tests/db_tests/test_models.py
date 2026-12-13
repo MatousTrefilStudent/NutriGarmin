@@ -32,6 +32,8 @@ def sample_user(db_session):
     user = User(
         id=1,
         username="testuser",
+        email="test@example.com",
+        hashed_password="hashed-test-password",
         age=28,
         height_cm=178.5,
         weight_kg=74.0,
@@ -46,15 +48,17 @@ def sample_user(db_session):
 def test_model_tablenames():
     """Verify ORM models have the expected table names."""
     assert User.__tablename__ == "user"
-    assert FoodEntry.__tablename__ == "food_entry"
-    assert ActivityRecord.__tablename__ == "activity_record"
-    assert DailySummary.__tablename__ == "daily_summary"
+    assert FoodEntry.__tablename__ == "zaznam_stravy"
+    assert ActivityRecord.__tablename__ == "garmin_aktivita"
+    assert DailySummary.__tablename__ == "denni_souhrn"
 
 
 def test_create_and_retrieve_user(db_session):
     """Verify creating and retrieving a User record."""
     user = User(
         username="johndoe",
+        email="johndoe@example.com",
+        hashed_password="hashed-password",
         age=30,
         height_cm=182.0,
         weight_kg=78.5,
@@ -76,11 +80,21 @@ def test_create_and_retrieve_user(db_session):
 
 def test_user_unique_username_constraint(db_session):
     """Verify that creating two users with the same username raises an IntegrityError."""
-    user1 = User(username="unique_user", age=25)
+    user1 = User(
+        username="unique_user",
+        email="unique@example.com",
+        hashed_password="hashed-password",
+        age=25,
+    )
     db_session.add(user1)
     db_session.commit()
 
-    user2 = User(username="unique_user", age=35)
+    user2 = User(
+        username="unique_user",
+        email="unique2@example.com",
+        hashed_password="hashed-password",
+        age=35,
+    )
     db_session.add(user2)
     with pytest.raises(IntegrityError):
         db_session.commit()
@@ -119,6 +133,7 @@ def test_create_and_retrieve_food_entry(db_session, sample_user):
 def test_food_entry_default_values(db_session, sample_user):
     """Verify default nutrient gram values and user_id in FoodEntry."""
     food = FoodEntry(
+        user_id=sample_user.id,
         date="2026-10-17",
         food_name="Water",
         grams_of_food=250.0,
@@ -128,7 +143,7 @@ def test_food_entry_default_values(db_session, sample_user):
     db_session.commit()
     db_session.refresh(food)
 
-    assert food.user_id == 1
+    assert food.user_id == sample_user.id
     assert food.grams_of_protein == 0.0
     assert food.grams_of_carbs == 0.0
     assert food.grams_of_fat == 0.0
@@ -162,6 +177,7 @@ def test_create_and_retrieve_activity_record(db_session, sample_user):
 def test_activity_record_nullable_beats_per_minute_average_and_default_user(db_session, sample_user):
     """Verify average heart rate is nullable and user_id defaults to 1."""
     activity = ActivityRecord(
+        user_id=sample_user.id,
         date="2026-10-17",
         activity_type="walking",
         seconds_of_duration=1800,
@@ -172,7 +188,7 @@ def test_activity_record_nullable_beats_per_minute_average_and_default_user(db_s
     db_session.commit()
     db_session.refresh(activity)
 
-    assert activity.user_id == 1
+    assert activity.user_id == sample_user.id
     assert activity.beats_per_minute_average is None
 
 
@@ -200,28 +216,37 @@ def test_create_and_retrieve_daily_summary(db_session, sample_user):
 
 def test_daily_summary_defaults(db_session, sample_user):
     """Verify default values in DailySummary (user_id=1 and calorie metrics default to 0.0)."""
-    summary = DailySummary(date="2026-10-18")
+    summary = DailySummary(user_id=sample_user.id, date="2026-10-18")
     db_session.add(summary)
     db_session.commit()
     db_session.refresh(summary)
 
-    assert summary.user_id == 1
+    assert summary.user_id == sample_user.id
     assert summary.calories_consumed == 0.0
     assert summary.calories_burned == 0.0
     assert summary.calories_net_balance == 0.0
 
 
-def test_daily_summary_unique_date_constraint(db_session, sample_user):
-    """Verify that DailySummary date column enforces unique constraint."""
-    summary1 = DailySummary(date="2026-10-17")
+def test_daily_summary_unique_per_user_and_date(db_session, sample_user):
+    summary1 = DailySummary(user_id=sample_user.id, date="2026-10-17")
     db_session.add(summary1)
     db_session.commit()
 
-    summary2 = DailySummary(date="2026-10-17")
+    summary2 = DailySummary(user_id=sample_user.id, date="2026-10-17")
     db_session.add(summary2)
     with pytest.raises(IntegrityError):
         db_session.commit()
     db_session.rollback()
+
+    another_user = User(
+        username="another",
+        email="another@example.com",
+        hashed_password="hashed-password",
+    )
+    db_session.add(another_user)
+    db_session.commit()
+    db_session.add(DailySummary(user_id=another_user.id, date="2026-10-17"))
+    db_session.commit()
 
 
 def test_foreign_key_references():
@@ -237,3 +262,12 @@ def test_foreign_key_references():
     summary_fks = list(DailySummary.__table__.c.user_id.foreign_keys)
     assert len(summary_fks) == 1
     assert summary_fks[0].target_fullname == "user.id"
+
+
+def test_record_ownership_is_required_without_a_default():
+    for model in (FoodEntry, ActivityRecord, DailySummary):
+        user_id_column = model.__table__.c.user_id
+        assert user_id_column.nullable is False
+        assert user_id_column.default is None
+
+    assert User.__table__.c.role.default.arg == "user"

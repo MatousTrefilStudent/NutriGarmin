@@ -19,8 +19,7 @@ class FoodCreate(FoodBase):
 class FoodResponse(FoodBase):
     id: int
 
-    class Config:
-        from_attributes = True  # Pydantic v2 ORM mode
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ActivityCreate(BaseModel):
@@ -34,4 +33,18 @@ class ActivityCreate(BaseModel):
 
 class ActivityResponse(ActivityCreate):
     id: int
+    model_config = ConfigDict(from_attributes=True)
+
+
+class UserResponse(BaseModel):
+    id: int
+    username: str | None = None
+    email: str
+    role: str
+    coach_id: int | None = None
+    age: int | None = None
+    height_cm: float | None = None
+    weight_kg: float | None = None
+    bmr: float | None = None
+
     model_config = ConfigDict(from_attributes=True)

@@ -159,7 +159,7 @@ def test_log_unified_food_scales_portion_and_updates_daily_summary():
             carbs_g_100g=4.7,
             fat_g_100g=3.2,
         )
-        entry = log_unified_food(db, item)
+        entry = log_unified_food(db, item, user_id=1)
 
         assert entry.calories_consumed == 91.5
         assert entry.grams_of_protein == 5.3
@@ -181,7 +181,7 @@ def test_log_unified_food_scales_portion_and_updates_daily_summary():
         )
         db.commit()
         next_day_item = item.model_copy(update={"date": date(2026, 12, 13)})
-        log_unified_food(db, next_day_item)
+        log_unified_food(db, next_day_item, user_id=1)
         next_day_summary = (
             db.query(models.DailySummary)
             .filter_by(user_id=1, date="2026-12-13")
@@ -195,7 +195,9 @@ def test_log_unified_food_scales_portion_and_updates_daily_summary():
         engine.dispose()
 
 
-def test_food_daily_summary_aggregates_only_requested_users_day():
+def test_food_daily_summary_aggregates_only_requested_users_day(
+    authenticated_test_user,
+):
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},
@@ -265,7 +267,9 @@ def test_food_daily_summary_aggregates_only_requested_users_day():
         )
         db.commit()
 
-        summary = get_food_daily_summary(date(2026, 12, 13), db)
+        summary = get_food_daily_summary(
+            date(2026, 12, 13), db, current_user=authenticated_test_user
+        )
 
         assert summary.calories_kcal == 330
         assert summary.protein_g == 15
@@ -274,7 +278,9 @@ def test_food_daily_summary_aggregates_only_requested_users_day():
         assert summary.calories_burned_kcal == 300
         assert summary.net_calories_kcal == 30
 
-        empty_summary = get_food_daily_summary(date(2026, 12, 14), db)
+        empty_summary = get_food_daily_summary(
+            date(2026, 12, 14), db, current_user=authenticated_test_user
+        )
         assert empty_summary.calories_kcal == 0
         assert empty_summary.protein_g == 0
         assert empty_summary.calories_burned_kcal == 0
@@ -285,7 +291,7 @@ def test_food_daily_summary_aggregates_only_requested_users_day():
         engine.dispose()
 
 
-def test_recent_food_entries_are_newest_first_and_user_scoped():
+def test_recent_food_entries_are_newest_first_and_user_scoped(authenticated_test_user):
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},
@@ -322,7 +328,9 @@ def test_recent_food_entries_are_newest_first_and_user_scoped():
         )
         db.commit()
 
-        recent = get_recent_food_entries(limit=5, db=db)
+        recent = get_recent_food_entries(
+            limit=5, db=db, current_user=authenticated_test_user
+        )
         assert [entry.food_name for entry in recent] == [
             "Novější jídlo",
             "Starší jídlo",
@@ -336,14 +344,19 @@ def test_recent_food_entries_are_newest_first_and_user_scoped():
             "amount_g",
             "calories_kcal",
         }
-        assert get_recent_food_entries(limit=1, db=db)[0].food_name == "Novější jídlo"
+        assert (
+            get_recent_food_entries(
+                limit=1, db=db, current_user=authenticated_test_user
+            )[0].food_name
+            == "Novější jídlo"
+        )
     finally:
         db.close()
         models.Base.metadata.drop_all(bind=engine)
         engine.dispose()
 
 
-def test_food_entry_list_and_detail_are_user_scoped():
+def test_food_entry_list_and_detail_are_user_scoped(authenticated_test_user):
     from main import app
 
     engine = create_engine(
@@ -378,14 +391,19 @@ def test_food_entry_list_and_detail_are_user_scoped():
         )
         db.commit()
 
-        foods = get_food_entries(db)
+        foods = get_food_entries(db, current_user=authenticated_test_user)
         assert len(foods) == 1
         assert foods[0].food_name == "Večeře"
         assert foods[0].protein_g == 30
-        assert get_food_entry(foods[0].id, db).calories_kcal == 425
+        assert (
+            get_food_entry(
+                foods[0].id, db, current_user=authenticated_test_user
+            ).calories_kcal
+            == 425
+        )
 
         with pytest.raises(HTTPException) as error:
-            get_food_entry(999, db)
+            get_food_entry(999, db, current_user=authenticated_test_user)
         assert error.value.status_code == 404
 
         assert "/foods" in app.openapi()["paths"]
@@ -398,7 +416,7 @@ def test_food_entry_list_and_detail_are_user_scoped():
         engine.dispose()
 
 
-def test_food_update_and_delete_recalculate_daily_summaries():
+def test_food_update_and_delete_recalculate_daily_summaries(authenticated_test_user):
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},
@@ -462,6 +480,7 @@ def test_food_update_and_delete_recalculate_daily_summaries():
                 fat_g=4,
             ),
             db,
+            current_user=authenticated_test_user,
         )
         assert updated.food_name == "Tvaroh"
         assert updated.amount_g == 180
@@ -480,7 +499,9 @@ def test_food_update_and_delete_recalculate_daily_summaries():
         assert new_summary.calories_burned == 100
         assert new_summary.calories_net_balance == 420
 
-        response = delete_food_entry(entry_id, db)
+        response = delete_food_entry(
+            entry_id, db, current_user=authenticated_test_user
+        )
         assert response.status_code == 204
         db.expire_all()
         assert db.query(models.FoodEntry).filter_by(id=entry_id).one_or_none() is None
@@ -492,7 +513,9 @@ def test_food_update_and_delete_recalculate_daily_summaries():
         assert new_summary.calories_net_balance == 200
 
         with pytest.raises(HTTPException) as error:
-            delete_food_entry(entry_id, db)
+            delete_food_entry(
+                entry_id, db, current_user=authenticated_test_user
+            )
         assert error.value.status_code == 404
     finally:
         db.close()

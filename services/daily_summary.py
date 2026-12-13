@@ -7,7 +7,7 @@ from db import models
 def refresh_daily_summary(
     db: Session,
     date_str: str,
-    user_id: int = 1,
+    user_id: int,
     create_if_missing: bool = True,
 ) -> None:
     calories_consumed = (

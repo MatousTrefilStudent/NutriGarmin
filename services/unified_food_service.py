@@ -24,63 +24,63 @@ class UnifiedFoodInput(BaseModel):
 
 
 def log_unified_food(
-    db: Session, item: UnifiedFoodInput, user_id: int = 1
+    db: Session, item: UnifiedFoodInput, user_id: int
 ) -> models.FoodEntry:
     ratio = item.amount_g / 100.0
     food_date = item.date.isoformat()
 
-    with db.begin():
-        food_entry = models.FoodEntry(
+    food_entry = models.FoodEntry(
+        user_id=user_id,
+        date=food_date,
+        food_name=item.food_name,
+        grams_of_food=item.amount_g,
+        calories_consumed=_round_portion(item.calories_kcal_100g, ratio),
+        grams_of_protein=_round_portion(item.protein_g_100g, ratio),
+        grams_of_carbs=_round_portion(item.carbs_g_100g, ratio),
+        grams_of_fat=_round_portion(item.fat_g_100g, ratio),
+    )
+    db.add(food_entry)
+    db.flush()
+    total_intake = (
+        db.query(func.coalesce(func.sum(models.FoodEntry.calories_consumed), 0.0))
+        .filter(
+            models.FoodEntry.user_id == user_id,
+            models.FoodEntry.date == food_date,
+        )
+        .scalar()
+    )
+    total_burned = (
+        db.query(func.coalesce(func.sum(models.ActivityRecord.calories_burned), 0.0))
+        .filter(
+            models.ActivityRecord.user_id == user_id,
+            models.ActivityRecord.date == food_date,
+        )
+        .scalar()
+    )
+    summary = (
+        db.query(models.DailySummary)
+        .filter(
+            models.DailySummary.user_id == user_id,
+            models.DailySummary.date == food_date,
+        )
+        .one_or_none()
+    )
+    if summary is None:
+        summary = models.DailySummary(
             user_id=user_id,
             date=food_date,
-            food_name=item.food_name,
-            grams_of_food=item.amount_g,
-            calories_consumed=_round_portion(item.calories_kcal_100g, ratio),
-            grams_of_protein=_round_portion(item.protein_g_100g, ratio),
-            grams_of_carbs=_round_portion(item.carbs_g_100g, ratio),
-            grams_of_fat=_round_portion(item.fat_g_100g, ratio),
+            calories_consumed=total_intake,
+            calories_burned=total_burned,
+            calories_net_balance=total_intake - total_burned,
         )
-        db.add(food_entry)
-        db.flush()
-        total_intake = (
-            db.query(func.coalesce(func.sum(models.FoodEntry.calories_consumed), 0.0))
-            .filter(
-                models.FoodEntry.user_id == user_id,
-                models.FoodEntry.date == food_date,
-            )
-            .scalar()
+        db.add(summary)
+    else:
+        summary.calories_consumed = total_intake
+        summary.calories_net_balance = (
+            total_intake - (summary.calories_burned or 0.0)
         )
-        total_burned = (
-            db.query(func.coalesce(func.sum(models.ActivityRecord.calories_burned), 0.0))
-            .filter(
-                models.ActivityRecord.user_id == user_id,
-                models.ActivityRecord.date == food_date,
-            )
-            .scalar()
-        )
-        summary = (
-            db.query(models.DailySummary)
-            .filter(
-                models.DailySummary.user_id == user_id,
-                models.DailySummary.date == food_date,
-            )
-            .one_or_none()
-        )
-        if summary is None:
-            summary = models.DailySummary(
-                user_id=user_id,
-                date=food_date,
-                calories_consumed=total_intake,
-                calories_burned=total_burned,
-                calories_net_balance=total_intake - total_burned,
-            )
-            db.add(summary)
-        else:
-            summary.calories_consumed = total_intake
-            summary.calories_net_balance = (
-                total_intake - (summary.calories_burned or 0.0)
-            )
 
+    db.commit()
     db.refresh(food_entry)
     return food_entry
 

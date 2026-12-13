@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#f4f7f5">
     <title>Detail aktivity | NutriConnect</title>
     <link rel="stylesheet" href="/static/styles.css">
+    <script src="/static/js/auth.js"></script>
 </head>
 <body>
     <header class="topbar">
@@ -170,7 +171,7 @@
             }
 
             try {
-                const response = await fetch(`/api/activities/${activityId}`);
+                const response = await window.authFetch(`/api/activities/${activityId}`);
                 if (!response.ok) {
                     const error = await response.json();
                     throw new Error(error.detail || `Chyba serveru (${response.status})`);
@@ -200,7 +201,7 @@
 
             saveButton.disabled = true;
             try {
-                const response = await fetch(`/api/activities/${activityId}`, {
+                const response = await window.authFetch(`/api/activities/${activityId}`, {
                     method: "PUT",
                     headers: {"Content-Type": "application/json"},
                     body: JSON.stringify(payload),
@@ -244,7 +245,7 @@
 
             deleteButton.disabled = true;
             try {
-                const response = await fetch(`/api/activities/${activityId}`, {
+                const response = await window.authFetch(`/api/activities/${activityId}`, {
                     method: "DELETE",
                 });
                 if (!response.ok) {
