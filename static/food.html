@@ -46,7 +46,21 @@
                     <dd id="food-fat"></dd>
                 </div>
             </dl>
-            <form id="food-edit-form">
+            <div class="detail-actions">
+                <button
+                    class="secondary-button"
+                    id="edit-food"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="food-edit-form"
+                >
+                    Upravit jídlo
+                </button>
+                <button class="danger-button" id="delete-food" type="button">
+                    Smazat jídlo
+                </button>
+            </div>
+            <form id="food-edit-form" hidden>
                 <h3>Upravit jídlo</h3>
                 <p class="hint">Zadejte výživové hodnoty celé uložené porce.</p>
                 <div class="manual-activity-grid">
@@ -81,10 +95,12 @@
                 </div>
                 <div class="detail-actions">
                     <button class="submit-button" id="save-food" type="submit">Uložit změny</button>
-                    <button class="danger-button" id="delete-food" type="button">Smazat jídlo</button>
+                    <button class="secondary-button" id="cancel-food-edit" type="button">
+                        Zrušit
+                    </button>
                 </div>
-                <p class="notice" id="food-action-status" role="status" aria-live="polite" hidden></p>
             </form>
+            <p class="notice" id="food-action-status" role="status" aria-live="polite" hidden></p>
         </section>
     </main>
 
@@ -96,6 +112,9 @@
         const actionStatus = document.querySelector("#food-action-status");
         const saveButton = document.querySelector("#save-food");
         const deleteButton = document.querySelector("#delete-food");
+        const editButton = document.querySelector("#edit-food");
+        const cancelEditButton = document.querySelector("#cancel-food-edit");
+        let currentFood = null;
 
         function formatAmount(value) {
             return Number(value).toLocaleString("cs-CZ", {
@@ -108,6 +127,7 @@
         }
 
         function renderFood(food) {
+            currentFood = food;
             document.title = `${food.food_name} | NutriConnect`;
             document.querySelector("#food-name").textContent = food.food_name;
             document.querySelector("#food-date").textContent = formatDate(food.date);
@@ -132,6 +152,15 @@
                 fat_g: food.fat_g,
             })) {
                 editForm.elements[field].value = value;
+            }
+        }
+
+        function closeEditForm() {
+            editForm.hidden = true;
+            editButton.textContent = "Upravit jídlo";
+            editButton.setAttribute("aria-expanded", "false");
+            if (currentFood) {
+                renderFood(currentFood);
             }
         }
 
@@ -193,12 +222,30 @@
                 }
 
                 renderFood(await response.json());
+                closeEditForm();
                 showActionStatus("Změny jídla byly uloženy.");
             } catch (error) {
                 showActionStatus(`Jídlo se nepodařilo upravit: ${error.message}`, true);
             } finally {
                 saveButton.disabled = false;
             }
+        });
+
+        editButton.addEventListener("click", () => {
+            const opening = editForm.hidden;
+            if (opening) {
+                actionStatus.hidden = true;
+            } else {
+                closeEditForm();
+            }
+            editForm.hidden = !opening;
+            editButton.textContent = opening ? "Zavřít úpravu" : "Upravit jídlo";
+            editButton.setAttribute("aria-expanded", String(opening));
+        });
+
+        cancelEditButton.addEventListener("click", () => {
+            closeEditForm();
+            actionStatus.hidden = true;
         });
 
         deleteButton.addEventListener("click", async () => {

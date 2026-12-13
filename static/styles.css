@@ -399,6 +399,22 @@ a:focus-visible {
     margin-top: 0;
 }
 
+.secondary-button {
+    min-height: 3rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid #42665a;
+    border-radius: 0.7rem;
+    background: #fff;
+    color: #42665a;
+    font: inherit;
+    font-weight: 750;
+    cursor: pointer;
+}
+
+.secondary-button:hover {
+    background: #eef5f1;
+}
+
 .danger-button {
     min-height: 3rem;
     padding: 0.75rem 1rem;

@@ -38,7 +38,21 @@
                     <dd id="activity-heart-rate"></dd>
                 </div>
             </dl>
-            <form id="activity-edit-form">
+            <div class="detail-actions">
+                <button
+                    class="secondary-button"
+                    id="edit-activity"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="activity-edit-form"
+                >
+                    Upravit aktivitu
+                </button>
+                <button class="danger-button" id="delete-activity" type="button">
+                    Smazat aktivitu
+                </button>
+            </div>
+            <form id="activity-edit-form" hidden>
                 <h3>Upravit aktivitu</h3>
                 <div class="manual-activity-grid">
                     <div class="field">
@@ -64,10 +78,12 @@
                 </div>
                 <div class="detail-actions">
                     <button class="submit-button" id="save-activity" type="submit">Uložit změny</button>
-                    <button class="danger-button" id="delete-activity" type="button">Smazat aktivitu</button>
+                    <button class="secondary-button" id="cancel-activity-edit" type="button">
+                        Zrušit
+                    </button>
                 </div>
-                <p class="notice" id="activity-action-status" role="status" aria-live="polite" hidden></p>
             </form>
+            <p class="notice" id="activity-action-status" role="status" aria-live="polite" hidden></p>
         </section>
     </main>
 
@@ -79,6 +95,9 @@
         const actionStatus = document.querySelector("#activity-action-status");
         const saveButton = document.querySelector("#save-activity");
         const deleteButton = document.querySelector("#delete-activity");
+        const editButton = document.querySelector("#edit-activity");
+        const cancelEditButton = document.querySelector("#cancel-activity-edit");
+        let currentActivity = null;
 
         function formatDuration(seconds) {
             const totalMinutes = Math.floor(seconds / 60);
@@ -99,6 +118,7 @@
         }
 
         function renderActivity(activity) {
+            currentActivity = activity;
             document.title = `${activity.activity_type} | NutriConnect`;
             document.querySelector("#activity-name").textContent = activity.activity_type;
             document.querySelector("#activity-date").textContent = formatDate(activity.date);
@@ -122,6 +142,15 @@
                 heartRateField.hidden = false;
             } else {
                 heartRateField.hidden = true;
+            }
+        }
+
+        function closeEditForm() {
+            editForm.hidden = true;
+            editButton.textContent = "Upravit aktivitu";
+            editButton.setAttribute("aria-expanded", "false");
+            if (currentActivity) {
+                renderActivity(currentActivity);
             }
         }
 
@@ -182,12 +211,30 @@
                 }
 
                 renderActivity(await response.json());
+                closeEditForm();
                 showActionStatus("Změny aktivity byly uloženy.");
             } catch (error) {
                 showActionStatus(`Aktivitu se nepodařilo upravit: ${error.message}`, true);
             } finally {
                 saveButton.disabled = false;
             }
+        });
+
+        editButton.addEventListener("click", () => {
+            const opening = editForm.hidden;
+            if (opening) {
+                actionStatus.hidden = true;
+            } else {
+                closeEditForm();
+            }
+            editForm.hidden = !opening;
+            editButton.textContent = opening ? "Zavřít úpravu" : "Upravit aktivitu";
+            editButton.setAttribute("aria-expanded", String(opening));
+        });
+
+        cancelEditButton.addEventListener("click", () => {
+            closeEditForm();
+            actionStatus.hidden = true;
         });
 
         deleteButton.addEventListener("click", async () => {
