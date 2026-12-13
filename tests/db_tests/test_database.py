@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 import pytest
 from sqlalchemy import MetaData, create_engine, inspect
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 from db import database
 from db.database import (
@@ -117,6 +118,58 @@ def test_init_db_preserves_prototype_tables_and_creates_auth_schema():
             and index["unique"]
             for index in inspector.get_indexes("garmin_aktivita")
         )
+    finally:
+        test_engine.dispose()
+
+
+def test_init_db_rebuilds_stale_activity_foreign_key_target():
+    test_engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    try:
+        with test_engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE uzivatel (id INTEGER PRIMARY KEY)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO uzivatel (id) VALUES (1)"
+            )
+            connection.exec_driver_sql(
+                "CREATE TABLE user ("
+                "id INTEGER PRIMARY KEY, username VARCHAR, email VARCHAR NOT NULL, "
+                "hashed_password VARCHAR NOT NULL, role VARCHAR NOT NULL, "
+                "coach_id INTEGER, age INTEGER, height_cm FLOAT, weight_kg FLOAT, "
+                "bmr FLOAT, garmin_email VARCHAR, encrypted_garmin_password VARCHAR)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO user "
+                "(id, username, email, hashed_password, role) "
+                "VALUES (1, 'test', 'test@example.com', 'hash', 'user')"
+            )
+            connection.exec_driver_sql(
+                "CREATE TABLE garmin_aktivita ("
+                "id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, "
+                "garmin_activity_id INTEGER, date VARCHAR, activity_type VARCHAR, "
+                "duration_seconds INTEGER, burned_calories FLOAT, avg_hr INTEGER, "
+                "FOREIGN KEY(user_id) REFERENCES uzivatel(id))"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO garmin_aktivita "
+                "(id, user_id, date, activity_type, duration_seconds, burned_calories) "
+                "VALUES (9, 1, '2026-12-13', 'Run', 1800, 300)"
+            )
+
+        init_db(test_engine)
+
+        inspector = inspect(test_engine)
+        foreign_keys = inspector.get_foreign_keys("garmin_aktivita")
+        assert foreign_keys[0]["referred_table"] == "user"
+        with test_engine.connect() as connection:
+            assert connection.exec_driver_sql(
+                "SELECT activity_type FROM garmin_aktivita WHERE id = 9"
+            ).scalar_one() == "Run"
     finally:
         test_engine.dispose()
 

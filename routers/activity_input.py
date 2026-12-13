@@ -146,6 +146,17 @@ def sync_activities(
     }
 
 
+@garmin_router.delete("/connect", status_code=204)
+def disconnect_garmin_account(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> None:
+    garmin_sync.disconnect_garmin(current_user.id)
+    current_user.garmin_email = None
+    current_user.encrypted_garmin_password = None
+    db.commit()
+
+
 @garmin_router.post("/activity", status_code=201)
 def add_garmin_activity(
     payload: ManualActivityInput,

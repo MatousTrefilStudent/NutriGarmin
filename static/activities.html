@@ -190,8 +190,19 @@
                 });
 
                 if (!response.ok) {
-                    const error = await response.json();
-                    throw new Error(error.detail || `Chyba serveru (${response.status})`);
+                    const responseText = await response.text();
+                    let error;
+                    try {
+                        error = JSON.parse(responseText);
+                    } catch {
+                        error = null;
+                    }
+                    const detail = Array.isArray(error?.detail)
+                        ? error.detail.map((issue) => issue.msg).join(" ")
+                        : error?.detail;
+                    throw new Error(
+                        detail || responseText || `Chyba serveru (${response.status})`
+                    );
                 }
 
                 manualStatus.textContent = "Aktivita byla přidána.";

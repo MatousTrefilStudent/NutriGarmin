@@ -160,9 +160,35 @@ def test_garmin_sync_persists_activity_and_recalculates_own_summary(
     assert auth_db_session.query(models.ActivityRecord).filter_by(user_id=2).one().calories_burned == 999
 
 
+def test_garmin_disconnect_removes_only_users_token_directory(
+    monkeypatch,
+    tmp_path,
+):
+    root = tmp_path / ".garminconnect" / "tokens"
+    own_dir = root / "user_17"
+    other_dir = root / "user_42"
+    own_dir.mkdir(parents=True)
+    other_dir.mkdir(parents=True)
+    (own_dir / "oauth.json").write_text("own", encoding="utf-8")
+    (other_dir / "oauth.json").write_text("other", encoding="utf-8")
+
+    monkeypatch.setattr(
+        garmin_sync,
+        "user_token_dir",
+        lambda user_id: str(root / f"user_{user_id}"),
+    )
+
+    garmin_sync.disconnect_garmin(17)
+
+    assert not own_dir.exists()
+    assert other_dir.exists()
+    assert (other_dir / "oauth.json").read_text(encoding="utf-8") == "other"
+
+
 def test_garmin_endpoints_are_registered():
     paths = app.openapi()["paths"]
 
     assert "post" in paths["/api/garmin/connect"]
     assert "post" in paths["/api/garmin/sync"]
+    assert "delete" in paths["/api/garmin/connect"]
     assert "security" in paths["/api/garmin/sync"]["post"]

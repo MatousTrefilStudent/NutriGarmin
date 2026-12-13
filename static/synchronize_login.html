@@ -123,7 +123,7 @@
                         password: password,
                         save_credentials: document.querySelector("#save-credentials").checked
                     })
-                });
+                }, "garmin-login");
                 const connectData = await connectResponse.json();
 
                 if (!connectResponse.ok) {
@@ -131,11 +131,15 @@
                 }
 
                 document.querySelector("#garmin-password").value = "";
-                const response = await window.authFetch("/api/garmin/sync", {
-                    method: "POST",
-                    headers: {"Content-Type": "application/json"},
-                    body: JSON.stringify({date_start: date_start, date_end: date_end})
-                });
+                const response = await window.authFetch(
+                    "/api/garmin/sync",
+                    {
+                        method: "POST",
+                        headers: {"Content-Type": "application/json"},
+                        body: JSON.stringify({date_start: date_start, date_end: date_end})
+                    },
+                    "garmin-login"
+                );
                 const data = await response.json();
                 if (!response.ok) {
                     throw new Error(data.detail || `Chyba serveru (${response.status})`);

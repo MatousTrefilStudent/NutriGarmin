@@ -1,4 +1,5 @@
 import os
+import shutil
 from collections.abc import Callable
 from datetime import datetime
 
@@ -21,6 +22,12 @@ def connect_garmin(email: str, password: str, user_id: int) -> None:
     token_dir = user_token_dir(user_id)
     os.makedirs(token_dir, exist_ok=True)
     Garmin(email, password).login(tokenstore=token_dir)
+
+
+def disconnect_garmin(user_id: int) -> None:
+    token_dir = user_token_dir(user_id)
+    if os.path.isdir(token_dir):
+        shutil.rmtree(token_dir)
 
 
 def get_garmin_client(

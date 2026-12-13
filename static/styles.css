@@ -38,6 +38,41 @@ a {
     gap: 0.75rem;
 }
 
+.session-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+.session-button {
+    min-height: 2.5rem;
+    padding: 0.55rem 0.85rem;
+    border: 1px solid #cbd8d0;
+    border-radius: 0.65rem;
+    background: #fff;
+    color: #42665a;
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 750;
+    cursor: pointer;
+}
+
+.session-button:hover {
+    border-color: #42665a;
+    background: #eef5f1;
+}
+
+.account-logout {
+    border-color: #b3261e;
+    color: #b3261e;
+}
+
+.account-logout:hover {
+    border-color: #b3261e;
+    background: #fdf2f2;
+}
+
 .brand {
     margin: 0;
     font-size: 1rem;
