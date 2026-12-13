@@ -36,7 +36,26 @@ def refresh_daily_summary(
     )
     if summary is None:
         if not create_if_missing:
-            return
+            has_food = (
+                db.query(models.FoodEntry.id)
+                .filter(
+                    models.FoodEntry.user_id == user_id,
+                    models.FoodEntry.date == date_str,
+                )
+                .first()
+                is not None
+            )
+            has_activity = (
+                db.query(models.ActivityRecord.id)
+                .filter(
+                    models.ActivityRecord.user_id == user_id,
+                    models.ActivityRecord.date == date_str,
+                )
+                .first()
+                is not None
+            )
+            if not has_food and not has_activity:
+                return
         summary = models.DailySummary(user_id=user_id, date=date_str)
         db.add(summary)
 

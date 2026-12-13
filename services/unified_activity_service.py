@@ -1,10 +1,10 @@
 from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from db import models
-from services.daily_summary import refresh_daily_summary
 
 
 class UnifiedActivityInput(BaseModel):
@@ -39,7 +39,44 @@ def log_unified_activity(
         )
         db.add(activity)
         db.flush()
-        refresh_daily_summary(db, activity_date, user_id)
+        total_intake = (
+            db.query(func.coalesce(func.sum(models.FoodEntry.calories_consumed), 0.0))
+            .filter(
+                models.FoodEntry.user_id == user_id,
+                models.FoodEntry.date == activity_date,
+            )
+            .scalar()
+        )
+        total_burned = (
+            db.query(func.coalesce(func.sum(models.ActivityRecord.calories_burned), 0.0))
+            .filter(
+                models.ActivityRecord.user_id == user_id,
+                models.ActivityRecord.date == activity_date,
+            )
+            .scalar()
+        )
+        summary = (
+            db.query(models.DailySummary)
+            .filter(
+                models.DailySummary.user_id == user_id,
+                models.DailySummary.date == activity_date,
+            )
+            .one_or_none()
+        )
+        if summary is None:
+            summary = models.DailySummary(
+                user_id=user_id,
+                date=activity_date,
+                calories_consumed=total_intake,
+                calories_burned=total_burned,
+                calories_net_balance=total_intake - total_burned,
+            )
+            db.add(summary)
+        else:
+            summary.calories_burned = total_burned
+            summary.calories_net_balance = (
+                (summary.calories_consumed or 0.0) - total_burned
+            )
 
     db.refresh(activity)
     return activity
