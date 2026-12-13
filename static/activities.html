@@ -17,6 +17,66 @@
         <p class="eyebrow">Garmin Connect</p>
         <h2>Všechny aktivity</h2>
         <p class="intro">Vyberte aktivitu, jejíž podrobnosti chcete zobrazit.</p>
+
+        <section class="card manual-activity-card" id="manual-activity" aria-labelledby="manual-activity-heading">
+            <h3 id="manual-activity-heading">Přidat další aktivitu</h3>
+            <form id="manual-activity-form">
+                <div class="manual-activity-grid">
+                    <div class="field">
+                        <label for="activity-date">Datum</label>
+                        <input id="activity-date" name="date" type="date" required>
+                    </div>
+                    <div class="field">
+                        <label for="activity-type">Typ aktivity</label>
+                        <input
+                            id="activity-type"
+                            name="activity_type"
+                            type="text"
+                            maxlength="200"
+                            required
+                            placeholder="Například běh"
+                        >
+                    </div>
+                    <div class="field">
+                        <label for="activity-duration">Délka (minuty)</label>
+                        <input
+                            id="activity-duration"
+                            name="seconds_of_duration"
+                            type="number"
+                            min="1"
+                            step="1"
+                            required
+                        >
+                    </div>
+                    <div class="field">
+                        <label for="activity-calories">Spálené kalorie (kcal)</label>
+                        <input
+                            id="activity-calories"
+                            name="calories_burned"
+                            type="number"
+                            min="0"
+                            step="0.1"
+                            required
+                        >
+                    </div>
+                    <div class="field">
+                        <label for="activity-heart-rate">Průměrný tep (volitelné)</label>
+                        <input
+                            id="activity-heart-rate"
+                            name="beats_per_minute_average"
+                            type="number"
+                            min="0"
+                            step="1"
+                        >
+                    </div>
+                </div>
+                <button class="submit-button" id="manual-activity-submit" type="submit">
+                    Uložit aktivitu
+                </button>
+                <p class="notice" id="manual-activity-status" role="status" aria-live="polite" hidden></p>
+            </form>
+        </section>
+
         <p class="notice" id="activities-status" role="status" aria-live="polite">
             Načítání aktivit…
         </p>
@@ -26,6 +86,19 @@
     <script>
         const activityList = document.querySelector("#all-activities");
         const status = document.querySelector("#activities-status");
+        const manualForm = document.querySelector("#manual-activity-form");
+        const manualStatus = document.querySelector("#manual-activity-status");
+        const manualSubmit = document.querySelector("#manual-activity-submit");
+
+        const dateInput = document.querySelector("#activity-date");
+        function getTodayInputValue() {
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = String(today.getMonth() + 1).padStart(2, "0");
+            const day = String(today.getDate()).padStart(2, "0");
+            return `${year}-${month}-${day}`;
+        }
+        dateInput.value = getTodayInputValue();
 
         function formatDuration(seconds) {
             const totalMinutes = Math.floor(seconds / 60);
@@ -66,6 +139,7 @@
                 }
 
                 const activities = await response.json();
+                activityList.replaceChildren();
                 status.hidden = true;
                 if (!activities.length) {
                     status.textContent = "Zatím nejsou synchronizovány žádné aktivity.";
@@ -83,6 +157,56 @@
                 status.hidden = false;
             }
         }
+
+        manualForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            const formData = new FormData(manualForm);
+            const heartRateValue = formData.get("beats_per_minute_average");
+            const payload = {
+                date: formData.get("date"),
+                activity_type: formData.get("activity_type").trim(),
+                seconds_of_duration: Number(formData.get("seconds_of_duration")) * 60,
+                calories_burned: Number(formData.get("calories_burned")),
+                beats_per_minute_average: heartRateValue ? Number(heartRateValue) : null,
+            };
+
+            if (!payload.activity_type) {
+                manualStatus.textContent = "Zadejte typ aktivity.";
+                manualStatus.className = "notice notice-error";
+                manualStatus.hidden = false;
+                return;
+            }
+
+            manualSubmit.disabled = true;
+            manualStatus.hidden = true;
+
+            try {
+                const response = await fetch("/api/activity/manual", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify(payload),
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || `Chyba serveru (${response.status})`);
+                }
+
+                manualStatus.textContent = "Aktivita byla přidána.";
+                manualStatus.className = "notice notice-success";
+                manualStatus.hidden = false;
+                manualForm.reset();
+                dateInput.value = getTodayInputValue();
+                await loadActivities();
+            } catch (error) {
+                manualStatus.textContent = `Aktivitu se nepodařilo uložit: ${error.message}`;
+                manualStatus.className = "notice notice-error";
+                manualStatus.hidden = false;
+            } finally {
+                manualSubmit.disabled = false;
+            }
+        });
 
         loadActivities();
     </script>

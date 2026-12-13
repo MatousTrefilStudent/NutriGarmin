@@ -1,4 +1,5 @@
 from datetime import date
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -87,6 +88,19 @@ def test_manual_activity_route_is_registered():
     operation = app.openapi()["paths"]["/api/manual/activity"]
 
     assert "post" in operation
+
+
+def test_activities_page_has_manual_activity_form():
+    project_root = Path(__file__).parent.parent
+    html = (project_root / "static" / "activities.html").read_text(encoding="utf-8")
+
+    assert 'id="manual-activity-form"' in html
+    assert 'fetch("/api/activity/manual"' in html
+    assert 'name="seconds_of_duration"' in html
+
+
+def test_activity_manual_router_is_registered():
+    assert "post" in app.openapi()["paths"]["/api/activity/manual"]
 
 
 def test_manual_food_uses_canonical_unit_first_fields():

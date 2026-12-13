@@ -14,6 +14,7 @@ from data_input.adapters.manual_input import router as manual_input_router
 from db import crud, schemas
 
 from db.database import get_db, init_db
+from routers.activity_input import router as activity_input_router
 from routers.food_input import router as food_input_router
 
 
@@ -31,6 +32,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="NutriGarmin API", lifespan=lifespan)
 app.include_router(manual_input_router)
 app.include_router(garmin_sync_router)
+app.include_router(activity_input_router)
 app.include_router(food_input_router)
 
 # Prevent browsers from caching files during development
