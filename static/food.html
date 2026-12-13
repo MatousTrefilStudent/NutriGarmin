@@ -46,6 +46,45 @@
                     <dd id="food-fat"></dd>
                 </div>
             </dl>
+            <form id="food-edit-form">
+                <h3>Upravit jídlo</h3>
+                <p class="hint">Zadejte výživové hodnoty celé uložené porce.</p>
+                <div class="manual-activity-grid">
+                    <div class="field">
+                        <label for="edit-food-name">Název jídla</label>
+                        <input id="edit-food-name" name="food_name" type="text" maxlength="200" required>
+                    </div>
+                    <div class="field">
+                        <label for="edit-food-date">Datum</label>
+                        <input id="edit-food-date" name="date" type="date" required>
+                    </div>
+                    <div class="field">
+                        <label for="edit-food-amount">Množství (g)</label>
+                        <input id="edit-food-amount" name="amount_g" type="number" min="0.1" step="0.1" required>
+                    </div>
+                    <div class="field">
+                        <label for="edit-food-calories">Energie (kcal)</label>
+                        <input id="edit-food-calories" name="calories_kcal" type="number" min="0" step="0.1" required>
+                    </div>
+                    <div class="field">
+                        <label for="edit-food-protein">Bílkoviny (g)</label>
+                        <input id="edit-food-protein" name="protein_g" type="number" min="0" step="0.1" required>
+                    </div>
+                    <div class="field">
+                        <label for="edit-food-carbs">Sacharidy (g)</label>
+                        <input id="edit-food-carbs" name="carbs_g" type="number" min="0" step="0.1" required>
+                    </div>
+                    <div class="field">
+                        <label for="edit-food-fat">Tuky (g)</label>
+                        <input id="edit-food-fat" name="fat_g" type="number" min="0" step="0.1" required>
+                    </div>
+                </div>
+                <div class="detail-actions">
+                    <button class="submit-button" id="save-food" type="submit">Uložit změny</button>
+                    <button class="danger-button" id="delete-food" type="button">Smazat jídlo</button>
+                </div>
+                <p class="notice" id="food-action-status" role="status" aria-live="polite" hidden></p>
+            </form>
         </section>
     </main>
 
@@ -53,6 +92,10 @@
         const foodId = Number(window.location.pathname.split("/").pop());
         const status = document.querySelector("#food-status");
         const card = document.querySelector("#food-card");
+        const editForm = document.querySelector("#food-edit-form");
+        const actionStatus = document.querySelector("#food-action-status");
+        const saveButton = document.querySelector("#save-food");
+        const deleteButton = document.querySelector("#delete-food");
 
         function formatAmount(value) {
             return Number(value).toLocaleString("cs-CZ", {
@@ -62,6 +105,42 @@
 
         function formatDate(dateString) {
             return new Date(`${dateString}T00:00:00`).toLocaleDateString("cs-CZ");
+        }
+
+        function renderFood(food) {
+            document.title = `${food.food_name} | NutriConnect`;
+            document.querySelector("#food-name").textContent = food.food_name;
+            document.querySelector("#food-date").textContent = formatDate(food.date);
+            document.querySelector("#food-amount").textContent =
+                `${formatAmount(food.amount_g)} g`;
+            document.querySelector("#food-calories").textContent =
+                `${Math.round(food.calories_kcal)} kcal`;
+            document.querySelector("#food-protein").textContent =
+                `${formatAmount(food.protein_g)} g`;
+            document.querySelector("#food-carbs").textContent =
+                `${formatAmount(food.carbs_g)} g`;
+            document.querySelector("#food-fat").textContent =
+                `${formatAmount(food.fat_g)} g`;
+
+            for (const [field, value] of Object.entries({
+                food_name: food.food_name,
+                date: food.date,
+                amount_g: food.amount_g,
+                calories_kcal: food.calories_kcal,
+                protein_g: food.protein_g,
+                carbs_g: food.carbs_g,
+                fat_g: food.fat_g,
+            })) {
+                editForm.elements[field].value = value;
+            }
+        }
+
+        function showActionStatus(message, isError = false) {
+            actionStatus.textContent = message;
+            actionStatus.className = isError
+                ? "notice notice-error"
+                : "notice notice-success";
+            actionStatus.hidden = false;
         }
 
         async function loadFood() {
@@ -79,20 +158,7 @@
                 }
 
                 const food = await response.json();
-                document.title = `${food.food_name} | NutriConnect`;
-                document.querySelector("#food-name").textContent = food.food_name;
-                document.querySelector("#food-date").textContent = formatDate(food.date);
-                document.querySelector("#food-amount").textContent =
-                    `${formatAmount(food.amount_g)} g`;
-                document.querySelector("#food-calories").textContent =
-                    `${Math.round(food.calories_kcal)} kcal`;
-                document.querySelector("#food-protein").textContent =
-                    `${formatAmount(food.protein_g)} g`;
-                document.querySelector("#food-carbs").textContent =
-                    `${formatAmount(food.carbs_g)} g`;
-                document.querySelector("#food-fat").textContent =
-                    `${formatAmount(food.fat_g)} g`;
-
+                renderFood(food);
                 status.hidden = true;
                 card.hidden = false;
             } catch (error) {
@@ -100,6 +166,61 @@
                 status.className = "notice notice-error";
             }
         }
+
+        editForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const formData = new FormData(editForm);
+            const payload = {
+                date: formData.get("date"),
+                food_name: formData.get("food_name").trim(),
+                amount_g: Number(formData.get("amount_g")),
+                calories_kcal: Number(formData.get("calories_kcal")),
+                protein_g: Number(formData.get("protein_g")),
+                carbs_g: Number(formData.get("carbs_g")),
+                fat_g: Number(formData.get("fat_g")),
+            };
+
+            saveButton.disabled = true;
+            try {
+                const response = await fetch(`/api/food/entries/${foodId}`, {
+                    method: "PUT",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify(payload),
+                });
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || `Chyba serveru (${response.status})`);
+                }
+
+                renderFood(await response.json());
+                showActionStatus("Změny jídla byly uloženy.");
+            } catch (error) {
+                showActionStatus(`Jídlo se nepodařilo upravit: ${error.message}`, true);
+            } finally {
+                saveButton.disabled = false;
+            }
+        });
+
+        deleteButton.addEventListener("click", async () => {
+            if (!window.confirm("Opravdu chcete toto jídlo smazat?")) {
+                return;
+            }
+
+            deleteButton.disabled = true;
+            try {
+                const response = await fetch(`/api/food/entries/${foodId}`, {
+                    method: "DELETE",
+                });
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || `Chyba serveru (${response.status})`);
+                }
+                window.location.href = "/foods";
+            } catch (error) {
+                showActionStatus(`Jídlo se nepodařilo smazat: ${error.message}`, true);
+                deleteButton.disabled = false;
+            }
+        });
 
         loadFood();
     </script>

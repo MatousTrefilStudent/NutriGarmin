@@ -386,6 +386,40 @@ a:focus-visible {
     opacity: 0.75;
 }
 
+.detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    margin-top: 0.75rem;
+}
+
+.detail-actions .submit-button {
+    width: auto;
+    margin-top: 0;
+}
+
+.danger-button {
+    min-height: 3rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid #b3261e;
+    border-radius: 0.7rem;
+    background: #fff;
+    color: #b3261e;
+    font: inherit;
+    font-weight: 750;
+    cursor: pointer;
+}
+
+.danger-button:hover {
+    background: #fdf2f2;
+}
+
+.danger-button:disabled {
+    cursor: wait;
+    opacity: 0.75;
+}
+
 .spinner {
     width: 1rem;
     height: 1rem;

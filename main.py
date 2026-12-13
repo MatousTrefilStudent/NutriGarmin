@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Timer
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
@@ -16,6 +16,8 @@ from db import crud, schemas
 from db.database import get_db, init_db
 from routers.activity_input import router as activity_input_router
 from routers.food_input import router as food_input_router
+from schemas.activity_input import ManualActivityInput
+from services.daily_summary import refresh_daily_summary
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -114,6 +116,53 @@ def read_activity(activity_id: int, db: Session = Depends(get_db)):
     if activity is None:
         raise HTTPException(status_code=404, detail="Activity not found")
     return activity
+
+
+@app.put("/api/activities/{activity_id}", response_model=schemas.ActivityResponse)
+def update_activity(
+    activity_id: int,
+    payload: ManualActivityInput,
+    db: Session = Depends(get_db),
+):
+    activity = crud.get_activity_record(db, activity_id)
+    if activity is None:
+        raise HTTPException(status_code=404, detail="Activity not found")
+
+    previous_date = activity.date
+    activity.date = payload.date.isoformat()
+    activity.activity_type = payload.activity_type
+    activity.seconds_of_duration = payload.seconds_of_duration
+    activity.calories_burned = payload.calories_burned
+    activity.beats_per_minute_average = payload.beats_per_minute_average
+    db.flush()
+
+    if previous_date == activity.date:
+        refresh_daily_summary(db, activity.date, user_id=1)
+    else:
+        refresh_daily_summary(
+            db, previous_date, user_id=1, create_if_missing=False
+        )
+        refresh_daily_summary(db, activity.date, user_id=1)
+
+    db.commit()
+    db.refresh(activity)
+    return activity
+
+
+@app.delete("/api/activities/{activity_id}", status_code=204)
+def delete_activity(activity_id: int, db: Session = Depends(get_db)):
+    activity = crud.get_activity_record(db, activity_id)
+    if activity is None:
+        raise HTTPException(status_code=404, detail="Activity not found")
+
+    activity_date = activity.date
+    db.delete(activity)
+    db.flush()
+    refresh_daily_summary(
+        db, activity_date, user_id=1, create_if_missing=False
+    )
+    db.commit()
+    return Response(status_code=204)
 
 
 if __name__ == "__main__":

@@ -86,3 +86,22 @@ class FoodEntryResponse(RecentFoodEntry):
     protein_g: float
     carbs_g: float
     fat_g: float
+
+
+class FoodEntryUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    date: date
+    food_name: str = Field(..., min_length=1, max_length=200)
+    amount_g: float = Field(..., gt=0)
+    calories_kcal: float = Field(..., ge=0)
+    protein_g: float = Field(..., ge=0)
+    carbs_g: float = Field(..., ge=0)
+    fat_g: float = Field(..., ge=0)
+
+    @field_validator("food_name")
+    @classmethod
+    def food_name_must_not_be_blank(cls, value: str) -> str:
+        if not value:
+            raise ValueError("Název potraviny nesmí být prázdný.")
+        return value

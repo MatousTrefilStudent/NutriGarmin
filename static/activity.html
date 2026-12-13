@@ -38,6 +38,36 @@
                     <dd id="activity-heart-rate"></dd>
                 </div>
             </dl>
+            <form id="activity-edit-form">
+                <h3>Upravit aktivitu</h3>
+                <div class="manual-activity-grid">
+                    <div class="field">
+                        <label for="edit-activity-date">Datum</label>
+                        <input id="edit-activity-date" name="date" type="date" required>
+                    </div>
+                    <div class="field">
+                        <label for="edit-activity-type">Typ aktivity</label>
+                        <input id="edit-activity-type" name="activity_type" type="text" maxlength="200" required>
+                    </div>
+                    <div class="field">
+                        <label for="edit-activity-duration">Délka (sekundy)</label>
+                        <input id="edit-activity-duration" name="seconds_of_duration" type="number" min="1" step="1" required>
+                    </div>
+                    <div class="field">
+                        <label for="edit-activity-calories">Spálené kalorie (kcal)</label>
+                        <input id="edit-activity-calories" name="calories_burned" type="number" min="0" step="0.1" required>
+                    </div>
+                    <div class="field">
+                        <label for="edit-activity-heart-rate">Průměrný tep (volitelné)</label>
+                        <input id="edit-activity-heart-rate" name="beats_per_minute_average" type="number" min="0" step="1">
+                    </div>
+                </div>
+                <div class="detail-actions">
+                    <button class="submit-button" id="save-activity" type="submit">Uložit změny</button>
+                    <button class="danger-button" id="delete-activity" type="button">Smazat aktivitu</button>
+                </div>
+                <p class="notice" id="activity-action-status" role="status" aria-live="polite" hidden></p>
+            </form>
         </section>
     </main>
 
@@ -45,6 +75,10 @@
         const activityId = Number(window.location.pathname.split("/").pop());
         const status = document.querySelector("#activity-status");
         const card = document.querySelector("#activity-card");
+        const editForm = document.querySelector("#activity-edit-form");
+        const actionStatus = document.querySelector("#activity-action-status");
+        const saveButton = document.querySelector("#save-activity");
+        const deleteButton = document.querySelector("#delete-activity");
 
         function formatDuration(seconds) {
             const totalMinutes = Math.floor(seconds / 60);
@@ -64,6 +98,41 @@
             return new Date(`${dateString}T00:00:00`).toLocaleDateString("cs-CZ");
         }
 
+        function renderActivity(activity) {
+            document.title = `${activity.activity_type} | NutriConnect`;
+            document.querySelector("#activity-name").textContent = activity.activity_type;
+            document.querySelector("#activity-date").textContent = formatDate(activity.date);
+            document.querySelector("#activity-duration").textContent =
+                formatDuration(activity.seconds_of_duration);
+            document.querySelector("#activity-calories").textContent =
+                `${Math.round(activity.calories_burned)} kcal`;
+            document.querySelector("#edit-activity-date").value = activity.date;
+            document.querySelector("#edit-activity-type").value = activity.activity_type;
+            document.querySelector("#edit-activity-duration").value =
+                activity.seconds_of_duration;
+            document.querySelector("#edit-activity-calories").value =
+                activity.calories_burned;
+            document.querySelector("#edit-activity-heart-rate").value =
+                activity.beats_per_minute_average ?? "";
+
+            const heartRateField = document.querySelector("#average-heart-rate-field");
+            if (activity.beats_per_minute_average !== null) {
+                document.querySelector("#activity-heart-rate").textContent =
+                    `${activity.beats_per_minute_average} tepů/min`;
+                heartRateField.hidden = false;
+            } else {
+                heartRateField.hidden = true;
+            }
+        }
+
+        function showActionStatus(message, isError = false) {
+            actionStatus.textContent = message;
+            actionStatus.className = isError
+                ? "notice notice-error"
+                : "notice notice-success";
+            actionStatus.hidden = false;
+        }
+
         async function loadActivity() {
             if (!Number.isInteger(activityId) || activityId < 1) {
                 status.textContent = "Neplatné ID aktivity.";
@@ -79,20 +148,7 @@
                 }
 
                 const activity = await response.json();
-                document.title = `${activity.activity_type} | NutriConnect`;
-                document.querySelector("#activity-name").textContent = activity.activity_type;
-                document.querySelector("#activity-date").textContent = formatDate(activity.date);
-                document.querySelector("#activity-duration").textContent =
-                    formatDuration(activity.seconds_of_duration);
-                document.querySelector("#activity-calories").textContent =
-                    `${Math.round(activity.calories_burned)} kcal`;
-
-                if (activity.beats_per_minute_average !== null) {
-                    document.querySelector("#activity-heart-rate").textContent =
-                        `${activity.beats_per_minute_average} tepů/min`;
-                    document.querySelector("#average-heart-rate-field").hidden = false;
-                }
-
+                renderActivity(activity);
                 status.hidden = true;
                 card.hidden = false;
             } catch (error) {
@@ -100,6 +156,60 @@
                 status.className = "notice notice-error";
             }
         }
+
+        editForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const formData = new FormData(editForm);
+            const heartRate = formData.get("beats_per_minute_average");
+            const payload = {
+                date: formData.get("date"),
+                activity_type: formData.get("activity_type").trim(),
+                seconds_of_duration: Number(formData.get("seconds_of_duration")),
+                calories_burned: Number(formData.get("calories_burned")),
+                beats_per_minute_average: heartRate ? Number(heartRate) : null,
+            };
+
+            saveButton.disabled = true;
+            try {
+                const response = await fetch(`/api/activities/${activityId}`, {
+                    method: "PUT",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify(payload),
+                });
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || `Chyba serveru (${response.status})`);
+                }
+
+                renderActivity(await response.json());
+                showActionStatus("Změny aktivity byly uloženy.");
+            } catch (error) {
+                showActionStatus(`Aktivitu se nepodařilo upravit: ${error.message}`, true);
+            } finally {
+                saveButton.disabled = false;
+            }
+        });
+
+        deleteButton.addEventListener("click", async () => {
+            if (!window.confirm("Opravdu chcete tuto aktivitu smazat?")) {
+                return;
+            }
+
+            deleteButton.disabled = true;
+            try {
+                const response = await fetch(`/api/activities/${activityId}`, {
+                    method: "DELETE",
+                });
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || `Chyba serveru (${response.status})`);
+                }
+                window.location.href = "/activities";
+            } catch (error) {
+                showActionStatus(`Aktivitu se nepodařilo smazat: ${error.message}`, true);
+                deleteButton.disabled = false;
+            }
+        });
 
         loadActivity();
     </script>

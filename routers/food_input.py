@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -13,12 +13,14 @@ from db.database import get_db
 from schemas.food_input import (
     FoodDailySummary,
     FoodEntryResponse,
+    FoodEntryUpdate,
     FoodFromDatabaseInput,
     FoodItemPer100g,
     FoodLogResponse,
     ManualFoodInput,
     RecentFoodEntry,
 )
+from services.daily_summary import refresh_daily_summary
 from services.unified_food_service import UnifiedFoodInput, log_unified_food
 
 router = APIRouter(prefix="/api/food", tags=["Food logging"])
@@ -142,6 +144,69 @@ def get_food_entry(entry_id: int, db: Session = Depends(get_db)):
     if entry is None:
         raise HTTPException(status_code=404, detail="Food entry not found")
     return _serialize_food_entry(entry)
+
+
+@router.put("/entries/{entry_id}", response_model=FoodEntryResponse)
+def update_food_entry(
+    entry_id: int,
+    payload: FoodEntryUpdate,
+    db: Session = Depends(get_db),
+):
+    entry = (
+        db.query(models.FoodEntry)
+        .filter(
+            models.FoodEntry.user_id == 1,
+            models.FoodEntry.id == entry_id,
+        )
+        .one_or_none()
+    )
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Food entry not found")
+
+    previous_date = entry.date
+    entry.date = payload.date.isoformat()
+    entry.food_name = payload.food_name
+    entry.grams_of_food = payload.amount_g
+    entry.calories_consumed = payload.calories_kcal
+    entry.grams_of_protein = payload.protein_g
+    entry.grams_of_carbs = payload.carbs_g
+    entry.grams_of_fat = payload.fat_g
+    db.flush()
+
+    if previous_date == entry.date:
+        refresh_daily_summary(db, entry.date, user_id=1)
+    else:
+        refresh_daily_summary(
+            db, previous_date, user_id=1, create_if_missing=False
+        )
+        refresh_daily_summary(db, entry.date, user_id=1)
+
+    db.commit()
+    db.refresh(entry)
+    return _serialize_food_entry(entry)
+
+
+@router.delete("/entries/{entry_id}", status_code=204)
+def delete_food_entry(entry_id: int, db: Session = Depends(get_db)):
+    entry = (
+        db.query(models.FoodEntry)
+        .filter(
+            models.FoodEntry.user_id == 1,
+            models.FoodEntry.id == entry_id,
+        )
+        .one_or_none()
+    )
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Food entry not found")
+
+    entry_date = entry.date
+    db.delete(entry)
+    db.flush()
+    refresh_daily_summary(
+        db, entry_date, user_id=1, create_if_missing=False
+    )
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.post("/from-db", response_model=FoodLogResponse, status_code=201)

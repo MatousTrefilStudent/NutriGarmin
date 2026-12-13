@@ -16,12 +16,14 @@ from adapters.food_providers import (
 )
 from db import models
 from routers.food_input import (
+    delete_food_entry,
     get_food_daily_summary,
     get_food_entries,
     get_food_entry,
     get_recent_food_entries,
+    update_food_entry,
 )
-from schemas.food_input import FoodItemPer100g
+from schemas.food_input import FoodEntryUpdate, FoodItemPer100g
 from services.unified_food_service import UnifiedFoodInput, log_unified_food
 
 
@@ -390,6 +392,108 @@ def test_food_entry_list_and_detail_are_user_scoped():
         assert "/foods/{food_id}" in app.openapi()["paths"]
         assert "/api/food/entries" in app.openapi()["paths"]
         assert "/api/food/entries/{entry_id}" in app.openapi()["paths"]
+    finally:
+        db.close()
+        models.Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_food_update_and_delete_recalculate_daily_summaries():
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    models.Base.metadata.create_all(bind=engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False)
+    db = session_factory()
+    try:
+        entry = models.FoodEntry(
+            user_id=1,
+            date="2026-12-12",
+            food_name="Jogurt",
+            grams_of_food=150,
+            calories_consumed=100,
+            grams_of_protein=8,
+            grams_of_carbs=12,
+            grams_of_fat=2,
+        )
+        db.add_all(
+            [
+                entry,
+                models.ActivityRecord(
+                    user_id=1,
+                    date="2026-12-12",
+                    activity_type="Běh",
+                    seconds_of_duration=1800,
+                    calories_burned=250,
+                ),
+                models.FoodEntry(
+                    user_id=1,
+                    date="2026-12-13",
+                    food_name="Snídaně",
+                    grams_of_food=200,
+                    calories_consumed=300,
+                    grams_of_protein=15,
+                    grams_of_carbs=40,
+                    grams_of_fat=5,
+                ),
+                models.ActivityRecord(
+                    user_id=1,
+                    date="2026-12-13",
+                    activity_type="Chůze",
+                    seconds_of_duration=1200,
+                    calories_burned=100,
+                ),
+            ]
+        )
+        db.commit()
+        entry_id = entry.id
+
+        updated = update_food_entry(
+            entry_id,
+            FoodEntryUpdate(
+                date=date(2026, 12, 13),
+                food_name="Tvaroh",
+                amount_g=180,
+                calories_kcal=220,
+                protein_g=32,
+                carbs_g=8,
+                fat_g=4,
+            ),
+            db,
+        )
+        assert updated.food_name == "Tvaroh"
+        assert updated.amount_g == 180
+        assert updated.protein_g == 32
+
+        old_summary = db.query(models.DailySummary).filter_by(
+            user_id=1, date="2026-12-12"
+        ).one()
+        new_summary = db.query(models.DailySummary).filter_by(
+            user_id=1, date="2026-12-13"
+        ).one()
+        assert old_summary.calories_consumed == 0
+        assert old_summary.calories_burned == 250
+        assert old_summary.calories_net_balance == -250
+        assert new_summary.calories_consumed == 520
+        assert new_summary.calories_burned == 100
+        assert new_summary.calories_net_balance == 420
+
+        response = delete_food_entry(entry_id, db)
+        assert response.status_code == 204
+        db.expire_all()
+        assert db.query(models.FoodEntry).filter_by(id=entry_id).one_or_none() is None
+        new_summary = db.query(models.DailySummary).filter_by(
+            user_id=1, date="2026-12-13"
+        ).one()
+        assert new_summary.calories_consumed == 300
+        assert new_summary.calories_burned == 100
+        assert new_summary.calories_net_balance == 200
+
+        with pytest.raises(HTTPException) as error:
+            delete_food_entry(entry_id, db)
+        assert error.value.status_code == 404
     finally:
         db.close()
         models.Base.metadata.drop_all(bind=engine)
