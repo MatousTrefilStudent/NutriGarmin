@@ -94,10 +94,26 @@
                     <li class="activity-message">Načítání aktivit…</li>
                 </ul>
             </section>
+
+            <section
+                class="card dashboard-card activities-card"
+                aria-labelledby="recent-foods-heading"
+            >
+                <a
+                    class="activity-card-overlay"
+                    href="/foods"
+                    aria-label="Zobrazit všechna jídla"
+                ></a>
+                <h3 id="recent-foods-heading">POSLEDNÍ JÍDLA</h3>
+                <ul class="activity-list" id="recent-foods" aria-live="polite">
+                    <li class="activity-message">Načítání jídel…</li>
+                </ul>
+            </section>
         </div>
     </main>
     <script>
         const activityList = document.querySelector("#recent-activities");
+        const recentFoodsList = document.querySelector("#recent-foods");
         const dailySummaryError = document.querySelector("#daily-summary-error");
 
         function formatAmount(value) {
@@ -193,8 +209,52 @@
             }
         }
 
+        function showFoodMessage(message, isError = false) {
+            const item = document.createElement("li");
+            item.className = isError ? "activity-message notice-error" : "activity-message";
+            item.textContent = message;
+            recentFoodsList.replaceChildren(item);
+        }
+
+        async function loadRecentFoods() {
+            try {
+                const response = await fetch("/api/food/recent?limit=5");
+                if (!response.ok) {
+                    throw new Error(`Chyba serveru (${response.status})`);
+                }
+
+                const foods = await response.json();
+                if (!foods.length) {
+                    showFoodMessage("Zatím nejsou zaznamenána žádná jídla.");
+                    return;
+                }
+
+                recentFoodsList.replaceChildren();
+                for (const food of foods) {
+                    const item = document.createElement("li");
+                    const entry = document.createElement("a");
+                    entry.className = "activity-item-link";
+                    entry.href = `/foods/${food.id}`;
+
+                    const name = document.createElement("strong");
+                    name.textContent = food.food_name;
+                    const details = document.createElement("span");
+                    details.textContent =
+                        `${formatDate(food.date)} · ${formatAmount(food.amount_g)} g · ` +
+                        `${Math.round(food.calories_kcal)} kcal`;
+
+                    entry.append(name, details);
+                    item.append(entry);
+                    recentFoodsList.append(item);
+                }
+            } catch (error) {
+                showFoodMessage(`Jídla se nepodařilo načíst: ${error.message}`, true);
+            }
+        }
+
         loadDailySummary();
         loadRecentActivities();
+        loadRecentFoods();
     </script>
 </body>
 </html>

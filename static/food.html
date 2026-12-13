@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f4f7f5">
+    <title>Detail jídla | NutriConnect</title>
+    <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+    <header class="topbar">
+        <p class="brand">NUTRICONNECT</p>
+        <a class="back-link" href="/foods">Zpět na všechna jídla</a>
+    </header>
+
+    <main>
+        <p class="eyebrow">Nutriční přehled</p>
+        <h2 id="food-name">Detail jídla</h2>
+        <p class="notice" id="food-status" role="status" aria-live="polite">
+            Načítání jídla…
+        </p>
+        <section class="card" id="food-card" aria-label="Souhrn jídla" hidden>
+            <dl class="activity-details">
+                <div>
+                    <dt>Datum</dt>
+                    <dd id="food-date"></dd>
+                </div>
+                <div>
+                    <dt>Množství</dt>
+                    <dd id="food-amount"></dd>
+                </div>
+                <div>
+                    <dt>Energie</dt>
+                    <dd id="food-calories"></dd>
+                </div>
+                <div>
+                    <dt>Bílkoviny</dt>
+                    <dd id="food-protein"></dd>
+                </div>
+                <div>
+                    <dt>Sacharidy</dt>
+                    <dd id="food-carbs"></dd>
+                </div>
+                <div>
+                    <dt>Tuky</dt>
+                    <dd id="food-fat"></dd>
+                </div>
+            </dl>
+        </section>
+    </main>
+
+    <script>
+        const foodId = Number(window.location.pathname.split("/").pop());
+        const status = document.querySelector("#food-status");
+        const card = document.querySelector("#food-card");
+
+        function formatAmount(value) {
+            return Number(value).toLocaleString("cs-CZ", {
+                maximumFractionDigits: 1,
+            });
+        }
+
+        function formatDate(dateString) {
+            return new Date(`${dateString}T00:00:00`).toLocaleDateString("cs-CZ");
+        }
+
+        async function loadFood() {
+            if (!Number.isInteger(foodId) || foodId < 1) {
+                status.textContent = "Neplatné ID jídla.";
+                status.className = "notice notice-error";
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/food/entries/${foodId}`);
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || `Chyba serveru (${response.status})`);
+                }
+
+                const food = await response.json();
+                document.title = `${food.food_name} | NutriConnect`;
+                document.querySelector("#food-name").textContent = food.food_name;
+                document.querySelector("#food-date").textContent = formatDate(food.date);
+                document.querySelector("#food-amount").textContent =
+                    `${formatAmount(food.amount_g)} g`;
+                document.querySelector("#food-calories").textContent =
+                    `${Math.round(food.calories_kcal)} kcal`;
+                document.querySelector("#food-protein").textContent =
+                    `${formatAmount(food.protein_g)} g`;
+                document.querySelector("#food-carbs").textContent =
+                    `${formatAmount(food.carbs_g)} g`;
+                document.querySelector("#food-fat").textContent =
+                    `${formatAmount(food.fat_g)} g`;
+
+                status.hidden = true;
+                card.hidden = false;
+            } catch (error) {
+                status.textContent = `Jídlo se nepodařilo načíst: ${error.message}`;
+                status.className = "notice notice-error";
+            }
+        }
+
+        loadFood();
+    </script>
+</body>
+</html>

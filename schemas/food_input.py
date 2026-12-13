@@ -72,3 +72,17 @@ class FoodDailySummary(BaseModel):
     fat_g: float
     calories_burned_kcal: float
     net_calories_kcal: float
+
+
+class RecentFoodEntry(BaseModel):
+    id: int
+    date: date
+    food_name: str
+    amount_g: float
+    calories_kcal: float
+
+
+class FoodEntryResponse(RecentFoodEntry):
+    protein_g: float
+    carbs_g: float
+    fat_g: float

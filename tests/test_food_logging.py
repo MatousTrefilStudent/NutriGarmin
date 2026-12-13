@@ -6,6 +6,7 @@ from sqlalchemy.pool import StaticPool
 
 import pytest
 import requests
+from fastapi import HTTPException
 
 from adapters.food_providers import (
     FoodDatabaseAggregator,
@@ -14,7 +15,12 @@ from adapters.food_providers import (
     OpenFoodFactsProvider,
 )
 from db import models
-from routers.food_input import get_food_daily_summary
+from routers.food_input import (
+    get_food_daily_summary,
+    get_food_entries,
+    get_food_entry,
+    get_recent_food_entries,
+)
 from schemas.food_input import FoodItemPer100g
 from services.unified_food_service import UnifiedFoodInput, log_unified_food
 
@@ -271,6 +277,119 @@ def test_food_daily_summary_aggregates_only_requested_users_day():
         assert empty_summary.protein_g == 0
         assert empty_summary.calories_burned_kcal == 0
         assert empty_summary.net_calories_kcal == 0
+    finally:
+        db.close()
+        models.Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_recent_food_entries_are_newest_first_and_user_scoped():
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    models.Base.metadata.create_all(bind=engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False)
+    db = session_factory()
+    try:
+        db.add_all(
+            [
+                models.FoodEntry(
+                    user_id=1,
+                    date="2026-12-12",
+                    food_name="Starší jídlo",
+                    grams_of_food=100,
+                    calories_consumed=100,
+                ),
+                models.FoodEntry(
+                    user_id=1,
+                    date="2026-12-13",
+                    food_name="Novější jídlo",
+                    grams_of_food=150,
+                    calories_consumed=200,
+                ),
+                models.FoodEntry(
+                    user_id=2,
+                    date="2026-12-14",
+                    food_name="Jídlo jiného uživatele",
+                    grams_of_food=200,
+                    calories_consumed=300,
+                ),
+            ]
+        )
+        db.commit()
+
+        recent = get_recent_food_entries(limit=5, db=db)
+        assert [entry.food_name for entry in recent] == [
+            "Novější jídlo",
+            "Starší jídlo",
+        ]
+        assert recent[0].amount_g == 150
+        assert recent[0].calories_kcal == 200
+        assert set(recent[0].model_dump()) == {
+            "id",
+            "date",
+            "food_name",
+            "amount_g",
+            "calories_kcal",
+        }
+        assert get_recent_food_entries(limit=1, db=db)[0].food_name == "Novější jídlo"
+    finally:
+        db.close()
+        models.Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_food_entry_list_and_detail_are_user_scoped():
+    from main import app
+
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    models.Base.metadata.create_all(bind=engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False)
+    db = session_factory()
+    try:
+        db.add_all(
+            [
+                models.FoodEntry(
+                    user_id=1,
+                    date="2026-12-13",
+                    food_name="Večeře",
+                    grams_of_food=250,
+                    calories_consumed=425,
+                    grams_of_protein=30,
+                    grams_of_carbs=45,
+                    grams_of_fat=12,
+                ),
+                models.FoodEntry(
+                    user_id=2,
+                    date="2026-12-14",
+                    food_name="Soukromé jídlo",
+                    grams_of_food=100,
+                    calories_consumed=100,
+                ),
+            ]
+        )
+        db.commit()
+
+        foods = get_food_entries(db)
+        assert len(foods) == 1
+        assert foods[0].food_name == "Večeře"
+        assert foods[0].protein_g == 30
+        assert get_food_entry(foods[0].id, db).calories_kcal == 425
+
+        with pytest.raises(HTTPException) as error:
+            get_food_entry(999, db)
+        assert error.value.status_code == 404
+
+        assert "/foods" in app.openapi()["paths"]
+        assert "/foods/{food_id}" in app.openapi()["paths"]
+        assert "/api/food/entries" in app.openapi()["paths"]
+        assert "/api/food/entries/{entry_id}" in app.openapi()["paths"]
     finally:
         db.close()
         models.Base.metadata.drop_all(bind=engine)

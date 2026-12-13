@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f4f7f5">
+    <title>Jídla | NutriConnect</title>
+    <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+    <header class="topbar">
+        <p class="brand">NUTRICONNECT</p>
+        <a class="back-link" href="/">Zpět na denní přehled</a>
+    </header>
+
+    <main class="activity-page-main">
+        <p class="eyebrow">Nutriční přehled</p>
+        <h2>Všechna jídla</h2>
+        <p class="intro">Vyberte jídlo, jehož podrobnosti chcete zobrazit.</p>
+        <p class="notice" id="foods-status" role="status" aria-live="polite">
+            Načítání jídel…
+        </p>
+        <ul class="activity-page-list" id="all-foods"></ul>
+    </main>
+
+    <script>
+        const foodList = document.querySelector("#all-foods");
+        const status = document.querySelector("#foods-status");
+
+        function formatAmount(value) {
+            return Number(value).toLocaleString("cs-CZ", {
+                maximumFractionDigits: 1,
+            });
+        }
+
+        function formatDate(dateString) {
+            return new Date(`${dateString}T00:00:00`).toLocaleDateString("cs-CZ");
+        }
+
+        function addFood(food) {
+            const item = document.createElement("li");
+            const link = document.createElement("a");
+            link.className = "activity-item-link";
+            link.href = `/foods/${food.id}`;
+
+            const name = document.createElement("strong");
+            name.textContent = food.food_name;
+            const details = document.createElement("span");
+            details.textContent =
+                `${formatDate(food.date)} · ${formatAmount(food.amount_g)} g · ` +
+                `${Math.round(food.calories_kcal)} kcal`;
+
+            link.append(name, details);
+            item.append(link);
+            foodList.append(item);
+        }
+
+        async function loadFoods() {
+            try {
+                const response = await fetch("/api/food/entries");
+                if (!response.ok) {
+                    throw new Error(`Chyba serveru (${response.status})`);
+                }
+
+                const foods = await response.json();
+                foodList.replaceChildren();
+                status.hidden = true;
+                if (!foods.length) {
+                    status.textContent = "Zatím nejsou zaznamenána žádná jídla.";
+                    status.className = "notice";
+                    status.hidden = false;
+                    return;
+                }
+
+                for (const food of foods) {
+                    addFood(food);
+                }
+            } catch (error) {
+                status.textContent = `Jídla se nepodařilo načíst: ${error.message}`;
+                status.className = "notice notice-error";
+                status.hidden = false;
+            }
+        }
+
+        loadFoods();
+    </script>
+</body>
+</html>

@@ -81,6 +81,18 @@ def read_food_logger_page():
     return FileResponse(STATIC_DIR / "food_logger.html")
 
 
+@app.get("/foods", response_class=FileResponse)
+def read_foods_page():
+    return FileResponse(STATIC_DIR / "foods.html")
+
+
+@app.get("/foods/{food_id}", response_class=FileResponse)
+def read_food_page(food_id: int):
+    if food_id < 1:
+        raise HTTPException(status_code=404, detail="Food entry not found")
+    return FileResponse(STATIC_DIR / "food.html")
+
+
 @app.get("/activities/{activity_id}", response_class=FileResponse)
 def read_activity_page(activity_id: int):
     if activity_id < 1:

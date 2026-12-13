@@ -12,10 +12,12 @@ from db import models
 from db.database import get_db
 from schemas.food_input import (
     FoodDailySummary,
+    FoodEntryResponse,
     FoodFromDatabaseInput,
     FoodItemPer100g,
     FoodLogResponse,
     ManualFoodInput,
+    RecentFoodEntry,
 )
 from services.unified_food_service import UnifiedFoodInput, log_unified_food
 
@@ -92,6 +94,56 @@ def get_food_daily_summary(
     )
 
 
+@router.get("/recent", response_model=list[RecentFoodEntry])
+def get_recent_food_entries(
+    limit: int = Query(default=5, ge=1, le=20),
+    db: Session = Depends(get_db),
+):
+    entries = (
+        db.query(models.FoodEntry)
+        .filter(models.FoodEntry.user_id == 1)
+        .order_by(models.FoodEntry.date.desc(), models.FoodEntry.id.desc())
+        .limit(limit)
+        .all()
+    )
+    return [
+        RecentFoodEntry(
+            id=entry.id,
+            date=entry.date,
+            food_name=entry.food_name,
+            amount_g=entry.grams_of_food,
+            calories_kcal=entry.calories_consumed,
+        )
+        for entry in entries
+    ]
+
+
+@router.get("/entries", response_model=list[FoodEntryResponse])
+def get_food_entries(db: Session = Depends(get_db)):
+    entries = (
+        db.query(models.FoodEntry)
+        .filter(models.FoodEntry.user_id == 1)
+        .order_by(models.FoodEntry.date.desc(), models.FoodEntry.id.desc())
+        .all()
+    )
+    return [_serialize_food_entry(entry) for entry in entries]
+
+
+@router.get("/entries/{entry_id}", response_model=FoodEntryResponse)
+def get_food_entry(entry_id: int, db: Session = Depends(get_db)):
+    entry = (
+        db.query(models.FoodEntry)
+        .filter(
+            models.FoodEntry.user_id == 1,
+            models.FoodEntry.id == entry_id,
+        )
+        .one_or_none()
+    )
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Food entry not found")
+    return _serialize_food_entry(entry)
+
+
 @router.post("/from-db", response_model=FoodLogResponse, status_code=201)
 def log_food_from_database(
     payload: FoodFromDatabaseInput,
@@ -140,4 +192,17 @@ def _log_food(db: Session, item: UnifiedFoodInput) -> FoodLogResponse:
         carbs_g=entry.grams_of_carbs,
         fat_g=entry.grams_of_fat,
         source=item.source,
+    )
+
+
+def _serialize_food_entry(entry: models.FoodEntry) -> FoodEntryResponse:
+    return FoodEntryResponse(
+        id=entry.id,
+        date=entry.date,
+        food_name=entry.food_name,
+        amount_g=entry.grams_of_food,
+        calories_kcal=entry.calories_consumed,
+        protein_g=entry.grams_of_protein,
+        carbs_g=entry.grams_of_carbs,
+        fat_g=entry.grams_of_fat,
     )
