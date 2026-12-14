@@ -12,6 +12,7 @@ from db import models
 from db.database import get_db
 from security import get_current_user
 from schemas.food_input import (
+    FoodCaloriesHistoryDay,
     FoodDailySummary,
     FoodEntryResponse,
     FoodEntryUpdate,
@@ -96,6 +97,69 @@ def get_food_daily_summary(
         calories_burned_kcal=calories_burned,
         net_calories_kcal=calories_kcal - calories_burned,
     )
+
+
+@router.get("/calories-history", response_model=list[FoodCaloriesHistoryDay])
+def get_food_calories_history(
+    start_date: date,
+    end_date: date,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    if end_date < start_date or (end_date - start_date).days >= 30:
+        raise HTTPException(
+            status_code=400,
+            detail="The date range must be ordered and contain no more than 30 days.",
+        )
+
+    start_str = start_date.isoformat()
+    end_str = end_date.isoformat()
+    calories_by_date = {
+        row.date: row.calories
+        for row in (
+            db.query(
+                models.FoodEntry.date.label("date"),
+                func.sum(models.FoodEntry.calories_consumed).label("calories"),
+            )
+            .filter(
+                models.FoodEntry.user_id == current_user.id,
+                models.FoodEntry.date >= start_str,
+                models.FoodEntry.date <= end_str,
+            )
+            .group_by(models.FoodEntry.date)
+            .all()
+        )
+    }
+    burned_by_date = {
+        row.date: row.calories
+        for row in (
+            db.query(
+                models.ActivityRecord.date.label("date"),
+                func.sum(models.ActivityRecord.calories_burned).label("calories"),
+            )
+            .filter(
+                models.ActivityRecord.user_id == current_user.id,
+                models.ActivityRecord.date >= start_str,
+                models.ActivityRecord.date <= end_str,
+            )
+            .group_by(models.ActivityRecord.date)
+            .all()
+        )
+    }
+
+    history = []
+    current_date = start_date
+    while current_date <= end_date:
+        date_str = current_date.isoformat()
+        history.append(
+            FoodCaloriesHistoryDay(
+                date=current_date,
+                calories_kcal=calories_by_date.get(date_str, 0),
+                calories_burned_kcal=burned_by_date.get(date_str, 0),
+            )
+        )
+        current_date = date.fromordinal(current_date.toordinal() + 1)
+    return history
 
 
 @router.get("/recent", response_model=list[RecentFoodEntry])

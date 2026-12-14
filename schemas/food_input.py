@@ -74,6 +74,12 @@ class FoodDailySummary(BaseModel):
     net_calories_kcal: float
 
 
+class FoodCaloriesHistoryDay(BaseModel):
+    date: date
+    calories_kcal: float
+    calories_burned_kcal: float
+
+
 class RecentFoodEntry(BaseModel):
     id: int
     date: date

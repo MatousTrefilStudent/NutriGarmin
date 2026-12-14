@@ -17,6 +17,7 @@ from adapters.food_providers import (
 from db import models
 from routers.food_input import (
     delete_food_entry,
+    get_food_calories_history,
     get_food_daily_summary,
     get_food_entries,
     get_food_entry,
@@ -285,6 +286,91 @@ def test_food_daily_summary_aggregates_only_requested_users_day(
         assert empty_summary.protein_g == 0
         assert empty_summary.calories_burned_kcal == 0
         assert empty_summary.net_calories_kcal == 0
+    finally:
+        db.close()
+        models.Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_food_calories_history_returns_complete_user_scoped_date_range(
+    authenticated_test_user,
+):
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    models.Base.metadata.create_all(bind=engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False)
+    db = session_factory()
+    try:
+        db.add_all(
+            [
+                models.FoodEntry(
+                    user_id=1,
+                    date="2026-12-12",
+                    food_name="Snídaně",
+                    grams_of_food=100,
+                    calories_consumed=250,
+                ),
+                models.FoodEntry(
+                    user_id=1,
+                    date="2026-12-12",
+                    food_name="Oběd",
+                    grams_of_food=100,
+                    calories_consumed=450,
+                ),
+                models.ActivityRecord(
+                    user_id=1,
+                    date="2026-12-12",
+                    activity_type="Běh",
+                    seconds_of_duration=1800,
+                    calories_burned=300,
+                ),
+                models.FoodEntry(
+                    user_id=2,
+                    date="2026-12-12",
+                    food_name="Soukromé jídlo",
+                    grams_of_food=100,
+                    calories_consumed=900,
+                ),
+                models.ActivityRecord(
+                    user_id=2,
+                    date="2026-12-12",
+                    activity_type="Cizí aktivita",
+                    seconds_of_duration=1800,
+                    calories_burned=800,
+                ),
+            ]
+        )
+        db.commit()
+
+        history = get_food_calories_history(
+            date(2026, 12, 11),
+            date(2026, 12, 13),
+            db,
+            current_user=authenticated_test_user,
+        )
+
+        assert [day.date for day in history] == [
+            date(2026, 12, 11),
+            date(2026, 12, 12),
+            date(2026, 12, 13),
+        ]
+        assert [(day.calories_kcal, day.calories_burned_kcal) for day in history] == [
+            (0, 0),
+            (700, 300),
+            (0, 0),
+        ]
+
+        with pytest.raises(HTTPException) as error:
+            get_food_calories_history(
+                date(2026, 12, 1),
+                date(2026, 12, 31),
+                db,
+                current_user=authenticated_test_user,
+            )
+        assert error.value.status_code == 400
     finally:
         db.close()
         models.Base.metadata.drop_all(bind=engine)

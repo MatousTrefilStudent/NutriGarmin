@@ -39,6 +39,31 @@
 
         <div class="dashboard-grid">
             <section
+                class="card dashboard-card calorie-history-card"
+                aria-labelledby="calorie-history-heading"
+            >
+                <h3 id="calorie-history-heading">KALORIE ZA POSLEDNÍCH 30 DNÍ</h3>
+                <ul class="calorie-history-legend" aria-label="Legenda grafu">
+                    <li><span class="calorie-legend-swatch intake"></span>Přijaté kalorie</li>
+                    <li><span class="calorie-legend-swatch burned"></span>Kalorie spálené při aktivitách</li>
+                </ul>
+                <p id="calorie-history-error" class="activity-message notice-error" role="status" hidden></p>
+                <div class="calorie-chart-scroll">
+                    <svg
+                        id="calorie-history-chart"
+                        class="calorie-history-chart"
+                        viewBox="0 0 900 360"
+                        role="img"
+                        aria-labelledby="calorie-history-heading calorie-history-description"
+                    >
+                        <desc id="calorie-history-description">
+                            Denní přijaté kalorie jsou zobrazeny nad nulovou čarou a kalorie spálené při aktivitách pod ní.
+                        </desc>
+                    </svg>
+                </div>
+            </section>
+
+            <section
                 class="card dashboard-card"
                 id="energeticka-bilance"
                 aria-labelledby="energy-heading"
@@ -116,6 +141,8 @@
         const activityList = document.querySelector("#recent-activities");
         const recentFoodsList = document.querySelector("#recent-foods");
         const dailySummaryError = document.querySelector("#daily-summary-error");
+        const calorieHistoryChart = document.querySelector("#calorie-history-chart");
+        const calorieHistoryError = document.querySelector("#calorie-history-error");
 
         function formatAmount(value) {
             return Number(value).toLocaleString("cs-CZ", {
@@ -153,6 +180,132 @@
                 dailySummaryError.textContent =
                     `Denní souhrn se nepodařilo načíst: ${error.message}`;
                 dailySummaryError.hidden = false;
+            }
+        }
+
+        function appendSvgElement(name, attributes, parent = calorieHistoryChart) {
+            const element = document.createElementNS("http://www.w3.org/2000/svg", name);
+            for (const [key, value] of Object.entries(attributes)) {
+                element.setAttribute(key, value);
+            }
+            parent.append(element);
+            return element;
+        }
+
+        function renderCalorieHistory(history) {
+            calorieHistoryChart.replaceChildren();
+            const description = document.createElementNS("http://www.w3.org/2000/svg", "desc");
+            description.id = "calorie-history-description";
+            description.textContent =
+                "Denní přijaté kalorie jsou zobrazeny nad nulovou čarou a kalorie spálené při aktivitách pod ní.";
+            calorieHistoryChart.append(description);
+
+            const chartWidth = 900;
+            const baseline = 168;
+            const halfHeight = 128;
+            const leftPadding = 32;
+            const rightPadding = 16;
+            const slotWidth = (chartWidth - leftPadding - rightPadding) / history.length;
+            const barWidth = Math.min(15, slotWidth * 0.64);
+            const largestValue = Math.max(
+                1,
+                ...history.flatMap((day) => [
+                    day.calories_kcal,
+                    day.calories_burned_kcal,
+                ]),
+            );
+            const barScale = halfHeight / largestValue;
+
+            appendSvgElement("line", {
+                x1: leftPadding,
+                y1: baseline,
+                x2: chartWidth - rightPadding,
+                y2: baseline,
+                class: "calorie-chart-baseline",
+            });
+            const zeroLabel = appendSvgElement("text", {
+                x: 4,
+                y: baseline + 4,
+                class: "calorie-chart-zero-label",
+            });
+            zeroLabel.textContent = "0";
+
+            history.forEach((day, index) => {
+                const center = leftPadding + slotWidth * (index + 0.5);
+                const intakeHeight = day.calories_kcal * barScale;
+                const burnedHeight = day.calories_burned_kcal * barScale;
+                const dateLabel = new Date(`${day.date}T00:00:00`).toLocaleDateString(
+                    "cs-CZ",
+                    { day: "numeric", month: "numeric" },
+                );
+
+                if (day.calories_kcal > 0) {
+                    const intakeBar = appendSvgElement("rect", {
+                        x: center - barWidth / 2,
+                        y: baseline - intakeHeight,
+                        width: barWidth,
+                        height: Math.max(1, intakeHeight),
+                        rx: 2,
+                        class: "calorie-history-bar intake",
+                    });
+                    const title = appendSvgElement("title", {}, intakeBar);
+                    title.textContent =
+                        `${dateLabel}: ${formatAmount(day.calories_kcal)} kcal přijatých`;
+                }
+
+                if (day.calories_burned_kcal > 0) {
+                    const burnedBar = appendSvgElement("rect", {
+                        x: center - barWidth / 2,
+                        y: baseline,
+                        width: barWidth,
+                        height: Math.max(1, burnedHeight),
+                        rx: 2,
+                        class: "calorie-history-bar burned",
+                    });
+                    const title = appendSvgElement("title", {}, burnedBar);
+                    title.textContent =
+                        `${dateLabel}: ${formatAmount(day.calories_burned_kcal)} kcal spálených`;
+                }
+
+                if (index % 5 === 0 || index === history.length - 1) {
+                    const tick = appendSvgElement("text", {
+                        x: center,
+                        y: 334,
+                        class: "calorie-chart-date",
+                        "text-anchor": "middle",
+                    });
+                    tick.textContent = dateLabel;
+                }
+            });
+        }
+
+        async function loadCalorieHistory() {
+            const end = new Date();
+            const start = new Date(end);
+            start.setDate(start.getDate() - 29);
+            const toLocalDateString = (value) => [
+                value.getFullYear(),
+                String(value.getMonth() + 1).padStart(2, "0"),
+                String(value.getDate()).padStart(2, "0"),
+            ].join("-");
+
+            try {
+                const query = new URLSearchParams({
+                    start_date: toLocalDateString(start),
+                    end_date: toLocalDateString(end),
+                });
+                const response = await window.authFetch(
+                    `/api/food/calories-history?${query}`,
+                );
+                if (!response.ok) {
+                    throw new Error(`Chyba serveru (${response.status})`);
+                }
+                renderCalorieHistory(await response.json());
+                calorieHistoryError.hidden = true;
+            } catch (error) {
+                calorieHistoryError.textContent =
+                    `Historii kalorií se nepodařilo načíst: ${error.message}`;
+                calorieHistoryError.hidden = false;
             }
         }
 
@@ -254,6 +407,7 @@
         }
 
         loadDailySummary();
+        loadCalorieHistory();
         loadRecentActivities();
         loadRecentFoods();
     </script>

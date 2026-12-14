@@ -163,6 +163,68 @@ h2 {
     letter-spacing: 0.08em;
 }
 
+.calorie-history-card {
+    grid-column: 1 / -1;
+}
+
+.calorie-history-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.5rem;
+    margin: -0.5rem 0 0.75rem;
+    padding: 0;
+    color: #53665e;
+    font-size: 0.85rem;
+    list-style: none;
+}
+
+.calorie-history-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.calorie-legend-swatch {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 0.2rem;
+}
+
+.calorie-legend-swatch.intake,
+.calorie-history-bar.intake {
+    fill: #247653;
+    background: #247653;
+}
+
+.calorie-legend-swatch.burned,
+.calorie-history-bar.burned {
+    fill: #d97736;
+    background: #d97736;
+}
+
+.calorie-chart-scroll {
+    overflow-x: auto;
+}
+
+.calorie-history-chart {
+    display: block;
+    width: 100%;
+    min-width: 700px;
+    height: auto;
+}
+
+.calorie-chart-baseline {
+    stroke: #91a399;
+    stroke-width: 1.5;
+}
+
+.calorie-chart-zero-label,
+.calorie-chart-date {
+    fill: #63766d;
+    font-family: inherit;
+    font-size: 12px;
+}
+
 .activities-card {
     position: relative;
 }
